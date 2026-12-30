@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	CoreVersion         = "0.5.0"
+	CoreVersion         = "0.6.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64

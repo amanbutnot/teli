@@ -3,21 +3,28 @@ package com.dockpanel.android
 import android.app.Activity
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.graphics.RectF
 import android.os.Bundle
 import android.os.SystemClock
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
+import android.widget.FrameLayout
 import com.dockpanel.android.core.ConfigStore
 import com.dockpanel.android.core.ConnectionManager
 import com.dockpanel.android.core.DeviceInfo
 import com.dockpanel.android.core.PrefsStore
 import com.dockpanel.android.layout.DockPanelConfig
+import com.dockpanel.android.render.LiquidGlassView
 import com.dockpanel.android.theme.ThemeCatalog
+import com.dockpanel.android.theme.ThemeTokens
 import com.dockpanel.android.ui.DashboardView
 import org.json.JSONObject
 
 class MainActivity : Activity(), DashboardView.HostCallbacks {
 
+    private lateinit var rootContainer: FrameLayout
+    private var glassView: LiquidGlassView? = null
     private lateinit var dashboardView: DashboardView
     private lateinit var connectionManager: ConnectionManager
     private lateinit var configStore: ConfigStore
@@ -35,8 +42,13 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
 
         val hw = DeviceInfo.readHardwareProfile(applicationContext)
 
+        rootContainer = FrameLayout(this)
         dashboardView = DashboardView(this, this)
-        setContentView(dashboardView)
+        rootContainer.addView(
+            dashboardView,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        )
+        setContentView(rootContainer)
         dashboardView.applyConfig(currentConfig, configStore.loadAllLocalFloats())
 
         connectionManager = ConnectionManager(
@@ -120,12 +132,14 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
     override fun onResume() {
         super.onResume()
         applyImmersiveMode()
+        glassView?.onResume()
         if (::connectionManager.isInitialized) {
             connectionManager.updateScreenState(true)
         }
     }
 
     override fun onPause() {
+        glassView?.onPause()
         if (::connectionManager.isInitialized) {
             connectionManager.updateScreenState(false)
         }
@@ -223,6 +237,47 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
         if (::connectionManager.isInitialized) {
             connectionManager.updateRenderFps(fps)
         }
+    }
+
+    override fun onGlassSurfaceUpdate(theme: ThemeTokens, rects: List<RectF>, radiiPx: FloatArray, viewW: Float, viewH: Float) {
+        if (!theme.glassEnabled) {
+            val existing = glassView
+            if (existing != null) {
+                existing.onPause()
+                rootContainer.removeView(existing)
+                glassView = null
+            }
+            return
+        }
+        var gv = glassView
+        if (gv == null) {
+            gv = LiquidGlassView(this)
+            rootContainer.addView(
+                gv,
+                0,
+                FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            )
+            glassView = gv
+        }
+        gv.configure(
+            backgroundName = theme.glassBackground,
+            qualityName = theme.glassQuality,
+            refraction = theme.glassRefraction,
+            blur = theme.glassBlur,
+            thickness = theme.glassThickness,
+            dispersion = theme.glassDispersion,
+            highlight = theme.glassHighlight,
+            opacity = theme.glassOpacity
+        )
+        gv.setGlassRects(rects, radiiPx, viewW, viewH)
+    }
+
+    override fun onGlassTouch(x: Float, y: Float, active: Float) {
+        val gv = glassView ?: return
+        gv.touchX = x
+        gv.touchY = y
+        gv.touchActive = active
+        gv.requestRender()
     }
 
     private fun currentOrientationLabel(config: Configuration): String {

@@ -1,16 +1,17 @@
 # DockPanel — Performance Targets & Measurements
 
-| Metric | Target (S5) | S1 | S2 | S3 | S4 | S5 (Actual) | Status |
-|---|---|---|---|---|---|---|---|
-| Android APK size | < 3 MB | 950 KB | 1.04 MB | 1.05 MB | 1.06 MB | **1.06 MB** (`1,113,589 B`) | Exceeds target |
-| Cold startup (`TotalTime`) | < 800 ms | 445 ms | 496–542 ms | 496 ms | 506 ms | **455 ms** (`WaitTime: 526 ms`) | Exceeds target (improved) |
-| Android total PSS | < 60–70 MB | 43.2 MB | 33.6 / 40.4 MB | 51.0 MB | 56.8 MB | **47.1 MB** (`48,267 KB`) | Exceeds target (−9.7 MB vs S4) |
-| Android GL mtrack | Low | — | 16.4 MB | — | 22.7 MB | **14.4 MB** (`14,772 KB`) | Improved |
-| Android Dalvik Heap | < 12 MB | 2.8 MB | 2.1 / 4.7 MB | 4.8 MB | 5.1 MB | **3.9 MB** (`3,976 KB`) | Exceeds target |
-| Config apply latency | < 50 ms | — | 11 ms | — | — | **5 ms** (`rev 91`) | Exceeds target |
-| `dockpanel-core` RSS | < 35 MB | 14.3 MB | 16.4 MB | 18.9 MB | 25.1 MB | **24.1 MB** (`24,656 KB`) | Exceeds target |
-| `dockpanel-core` CPU | Low | 0.0% | 0.0% | 0.6% | 0.5% | **0.7%** | Exceeds target |
-| `DockPanel Studio` RSS / CPU | Native lean | — | — | — | — | **128.0 MB / 0.4%** | Exceeds target |
-| USB RTT `min` / `p50` / `p95` | < 50/100 ms | avg 11.7 ms | 2–12 ms | 2.2–11.4 ms | 2.03 / 8.57 / 138.44 ms | **`2.02 / 4.70 / 18.41 ms`** (`n=41`, `max 81.66 ms` during screencap) | Exceeds target |
-| Dropped telemetry | 0 | 0 | 0 | 0 | 0 | **0** | Exceeds target |
-| 30-min endurance test | Run | — | — | Pending | Pending | **Pending** (`scripts/run-endurance-test.sh`) | Pending |
+| Metric | Target (S6) | S4 | S5 | S6 (Actual) | Status |
+|---|---|---|---|---|---|
+| Android APK size | < 8 MB | 1.06 MB | 1.06 MB | **1.14 MB** (`1,192,057 B`) | Far below target |
+| Cold startup (`TotalTime`) | < 800 ms | 506 ms | 455 ms | **507–548 ms** (`WaitTime: 564–575 ms`) | Exceeds target |
+| `material3_expressive` PSS | < 70 MB | — | 47.1 MB | **50.4 MB** (`51,575 KB`) | Exceeds target |
+| `liquid_glass` (Balanced) PSS | < 100 MB | — | — | **51.0 MB** (`52,175 KB`, EGL `5.3 MB`, GL `16.8 MB`) | Far below target |
+| `liquid_glass_high` PSS | < 100 MB | — | — | **56.6 MB** (`57,922 KB`, EGL `7.6 MB`, GL `19.2 MB`) | Far below target |
+| `liquid_glass_eco` PSS | < 100 MB | — | — | **53.5 MB** (`54,807 KB`, EGL `7.0 MB`, GL `16.9 MB`) | Far below target |
+| `nothing_os` PSS | < 70 MB | — | — | **65.0 MB** (`59.3 MB` Light) | Meets target |
+| `neo_brutalism` PSS | < 70 MB | — | — | **58.0 MB** (`59,374 KB`) | Exceeds target |
+| `retro_terminal` PSS | < 70 MB | — | — | **54.0–58.0 MB** (`55,250–59,386 KB`) | Exceeds target |
+| `minimal_monochrome` PSS | < 70 MB | — | — | **51.1–52.4 MB** (`52,310–53,626 KB`) | Exceeds target |
+| `maximalism` PSS | < 70 MB | — | — | **56.0–56.8 MB** (`57,377–58,155 KB`) | Exceeds target |
+| 50-Switch Test (`minimal_monochrome`) | Monitor | — | — | `60.3 MB → 71.9 MB` (`+11.3 MB` transient GL mtrack; EGL `4.7 MB`) | Documented (see `KNOWN_ISSUES.md`) |
+| 30-min endurance tests | Run | Pending | Pending | **Pending** (`scripts/run-endurance-test.sh`) | Pending |

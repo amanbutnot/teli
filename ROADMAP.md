@@ -6,9 +6,9 @@
 | **2** | Native Canvas layout engine, typography, widgets, landscape/portrait split layouts, swipe nav, theme tokens, config sync | Complete (`3b7685d`) |
 | **3** | Real Mac metrics engine (CPU/per-core/P+E, RAM, swap, storage, net, GPU/thermal investigation, processes) | Complete (`cf73d66`) |
 | **4** | Action engine, knobs/sliders, macros, lock/sleep, media basics, low-latency touchpad, haptics | Complete (`603a00d`) |
-| **5** | DockPanel Studio full native editor (drag-drop, resize, inspector, undo/redo, live preview, Device Manager, profiles, assets, token auth) | **Current session** — Wait for user approval |
-| 6 | All 7 premium themes + Theme Studio + overrides + asset sync | Next |
-| 7 | Screensaver engine + 16 mandatory animated screensavers + idle/thermal management + Screensaver Studio | Benchmarked ambient display |
+| **5** | DockPanel Studio full native editor (drag-drop, resize, inspector, undo/redo, live preview, Device Manager, profiles, assets, token auth) | Complete (`94281fa`) |
+| **6** | All 7 premium themes + real OpenGL ES 2.0 Liquid Glass + Theme Studio gallery + variants | **Current session** — Wait for user approval |
+| 7 | Screensaver engine + 16 mandatory animated screensavers + idle/thermal management + Screensaver Studio | Next |
 | 8 | Productivity (clocks, Pomodoro, notes, reminders, weather), media integrations, notifications, automation engine | Integrated daily driver |
 | 9 | Widget SDK (manifests, declarative primitives, sandboxed Lua runtime, examples) | Working custom widget pipeline |
 | 10 | Optional encrypted Wi-Fi fallback, USB watchdog, boot recovery, Funtouch OS guide, APK updater | 24/7 reliable appliance |

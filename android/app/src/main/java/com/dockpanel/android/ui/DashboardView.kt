@@ -44,6 +44,8 @@ class DashboardView(
         fun onLocalValueChanged(widgetId: String, value: Float)
         fun onPageChanged(pageId: String)
         fun onFpsMeasured(fps: Double)
+        fun onGlassSurfaceUpdate(theme: ThemeTokens, rects: List<RectF>, radiiPx: FloatArray, viewW: Float, viewH: Float)
+        fun onGlassTouch(x: Float, y: Float, active: Float)
     }
 
     private val density = resources.displayMetrics.density
@@ -232,7 +234,7 @@ class DashboardView(
         val page = currentPage() ?: return
         val isLand = if (width > 0 && height > 0) width >= height else (config.orientationMode != "portrait")
         val grid = if (isLand) page.landscape else page.portrait
-        val key = "${page.id}:${if (isLand) "L" else "P"}:${width}x${height}:${config.revision}:${config.nav.compact}"
+        val key = "${page.id}:${if (isLand) "L" else "P"}:${width}x${height}:${config.revision}:${config.activeThemeId}:${config.nav.compact}"
         if (!force && key == lastGridKey) return
 
         val t0 = SystemClock.elapsedRealtimeNanos()
@@ -262,9 +264,31 @@ class DashboardView(
                 val rect = computed.widgetRects[inst.widgetConfig.id]
                 if (rect != null) inst.onLayout(rect)
             }
+            notifyGlassHost(theme, computed)
             lastGridKey = key
         }
         perf.recordLayoutNs(SystemClock.elapsedRealtimeNanos() - t0)
+    }
+
+    private fun notifyGlassHost(theme: ThemeTokens, computed: ComputedBounds) {
+        if (!theme.glassEnabled) {
+            hostCallbacks.onGlassSurfaceUpdate(theme, emptyList(), FloatArray(0), width.toFloat(), height.toFloat())
+            return
+        }
+        val rects = ArrayList<RectF>(pageWidgets.size + 1)
+        val radii = ArrayList<Float>(pageWidgets.size + 1)
+        for (inst in pageWidgets) {
+            val r = computed.widgetRects[inst.widgetConfig.id]
+            if (r != null) {
+                rects.add(RectF(r))
+                val wt = themeResolver.resolveForWidget(currentPage()?.id ?: "", currentPage()?.themeOverrides, inst.widgetConfig.id, inst.widgetConfig.themeOverrides)
+                radii.add(renderCtx.dp(wt.cardCornerRadiusDp))
+            }
+        }
+        // Floating refractive glass pill bar for bottom navigation
+        rects.add(RectF(renderCtx.dp(10f), computed.navBar.top + renderCtx.dp(4f), width - renderCtx.dp(10f), computed.navBar.bottom - renderCtx.dp(4f)))
+        radii.add(renderCtx.dp(20f))
+        hostCallbacks.onGlassSurfaceUpdate(theme, rects, radii.toFloatArray(), width.toFloat(), height.toFloat())
     }
 
     private fun disposeWidgets() {
@@ -290,9 +314,11 @@ class DashboardView(
         val bounds = layoutBounds ?: return
         val baseTheme = themeResolver.resolveForPage(page.id, page.themeOverrides)
 
-        canvas.drawColor(baseTheme.background)
-        if (baseTheme.dotGridOverlay) {
-            primitives.drawDotGrid(canvas, width.toFloat(), height.toFloat(), primitives.withAlpha(baseTheme.border, 150))
+        if (baseTheme.glassEnabled) {
+            canvas.drawColor(0x00000000, android.graphics.PorterDuff.Mode.CLEAR)
+        } else {
+            canvas.drawColor(baseTheme.background)
+            primitives.drawBackgroundDecorations(canvas, width.toFloat(), height.toFloat(), baseTheme)
         }
 
         drawStatusBar(canvas, bounds.statusBar, baseTheme, page)
@@ -322,6 +348,10 @@ class DashboardView(
         }
 
         drawBottomNav(canvas, bounds.navBar, baseTheme)
+
+        if (baseTheme.scanlineAlpha > 0) {
+            primitives.drawScanlines(canvas, width.toFloat(), height.toFloat(), baseTheme)
+        }
 
         val toast = statusToast
         if (toast != null) {
@@ -355,8 +385,9 @@ class DashboardView(
             canvas.drawCircle(pad + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
 
             val titleText = page.title.uppercase(Locale.US)
-            typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, theme.textPrimary)
-            canvas.drawText(titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
+            val statusTextColor = if (theme.style == "maximalism") 0xFFFFFFFF.toInt() else theme.textPrimary
+            typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, statusTextColor)
+            canvas.drawText(if (theme.style == "retro_terminal") "> $titleText" else titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
         }
 
         if (!hideRightForToast) {
@@ -374,7 +405,8 @@ class DashboardView(
                 }
                 append(statusClockFmt.format(statusClockDate))
             }
-            typography.configure(primitives.textPaint, theme.monoFamily, false, 9.0f, theme.textMuted, Paint.Align.RIGHT)
+            val rightColor = if (theme.style == "maximalism") 0xEEFFFFFF.toInt() else theme.textMuted
+            typography.configure(primitives.textPaint, theme.monoFamily, false, 9.0f, rightColor, Paint.Align.RIGHT)
             canvas.drawText(rightText, rect.right - pad, typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
         }
 
@@ -383,13 +415,15 @@ class DashboardView(
     }
 
     private fun drawBottomNav(canvas: Canvas, rect: RectF, theme: ThemeTokens) {
-        primitives.fillPaint.color = theme.navBackground
-        canvas.drawRect(rect, primitives.fillPaint)
-        if (theme.style == "monochrome" || theme.showCardBorders) {
-            primitives.strokePaint.style = Paint.Style.STROKE
-            primitives.strokePaint.strokeWidth = renderCtx.dp(1f)
-            primitives.strokePaint.color = theme.border
-            canvas.drawLine(rect.left, rect.top, rect.right, rect.top, primitives.strokePaint)
+        if (!theme.glassEnabled) {
+            primitives.fillPaint.color = theme.navBackground
+            canvas.drawRect(rect, primitives.fillPaint)
+            if (theme.style == "retro_terminal" || theme.style == "nothing" || theme.style == "neo_brutalism" || theme.style == "maximalism") {
+                primitives.strokePaint.style = Paint.Style.STROKE
+                primitives.strokePaint.strokeWidth = renderCtx.dp(if (theme.style == "neo_brutalism" || theme.style == "maximalism") 2f else 1f)
+                primitives.strokePaint.color = theme.border
+                canvas.drawLine(rect.left, rect.top, rect.right, rect.top, primitives.strokePaint)
+            }
         }
 
         val primaries = config.primaryPages()
@@ -410,35 +444,86 @@ class DashboardView(
             val isPressed = i == pressedNavIndex
             val cx = hit.centerX()
 
-            if (theme.navStyle == "pill_bar") {
-                if (isActive || isPressed) {
-                    primitives.tmpRect.set(l + renderCtx.dp(8f), rect.top + renderCtx.dp(5f), r - renderCtx.dp(8f), rect.bottom - renderCtx.dp(5f))
-                    primitives.fillPaint.color = if (isActive) theme.navActive else primitives.withAlpha(theme.navActive, 120)
-                    canvas.drawRoundRect(primitives.tmpRect, renderCtx.dp(14f), renderCtx.dp(14f), primitives.fillPaint)
+            when (theme.navStyle) {
+                "pill_bar", "glass_bar" -> {
+                    if (isActive || isPressed) {
+                        primitives.tmpRect.set(l + renderCtx.dp(10f), rect.top + renderCtx.dp(7f), r - renderCtx.dp(10f), rect.bottom - renderCtx.dp(7f))
+                        primitives.fillPaint.color = if (isActive) theme.navActive else primitives.withAlpha(theme.navActive, 120)
+                        canvas.drawRoundRect(primitives.tmpRect, renderCtx.dp(15f), renderCtx.dp(15f), primitives.fillPaint)
+                    }
                 }
-            } else {
-                // Underline tab bar for Monochrome
-                if (isActive) {
-                    primitives.fillPaint.color = theme.navActive
-                    canvas.drawRect(l + renderCtx.dp(14f), rect.top, r - renderCtx.dp(14f), rect.top + renderCtx.dp(2.5f), primitives.fillPaint)
+                "nothing_dots" -> {
+                    if (isActive) {
+                        primitives.fillPaint.color = theme.navActive
+                        canvas.drawCircle(cx, rect.top + renderCtx.dp(5f), renderCtx.dp(3f), primitives.fillPaint)
+                    }
+                }
+                "brutal_tabs" -> {
+                    if (isActive || isPressed) {
+                        primitives.tmpRect.set(l + renderCtx.dp(6f), rect.top + renderCtx.dp(6f), r - renderCtx.dp(6f), rect.bottom - renderCtx.dp(6f))
+                        primitives.fillPaint.color = theme.navActive
+                        canvas.drawRect(primitives.tmpRect, primitives.fillPaint)
+                        primitives.strokePaint.style = Paint.Style.STROKE
+                        primitives.strokePaint.strokeWidth = renderCtx.dp(2f)
+                        primitives.strokePaint.color = theme.border
+                        canvas.drawRect(primitives.tmpRect, primitives.strokePaint)
+                    }
+                }
+                "terminal_cmd" -> {
+                    if (isActive) {
+                        primitives.tmpRect.set(l + renderCtx.dp(6f), rect.top + renderCtx.dp(7f), r - renderCtx.dp(6f), rect.bottom - renderCtx.dp(7f))
+                        primitives.fillPaint.color = theme.navActive
+                        canvas.drawRect(primitives.tmpRect, primitives.fillPaint)
+                    }
+                }
+                "maximal_blocks" -> {
+                    if (isActive) {
+                        primitives.tmpRect.set(l + renderCtx.dp(6f), rect.top + renderCtx.dp(6f), r - renderCtx.dp(6f), rect.bottom - renderCtx.dp(6f))
+                        primitives.fillPaint.color = theme.navActive
+                        canvas.drawRoundRect(primitives.tmpRect, renderCtx.dp(10f), renderCtx.dp(10f), primitives.fillPaint)
+                    }
+                }
+                else -> {
+                    // Minimal Monochrome: razor-thin underline indicator only
+                    if (isActive) {
+                        primitives.fillPaint.color = theme.navActive
+                        canvas.drawRect(l + renderCtx.dp(18f), rect.top, r - renderCtx.dp(18f), rect.top + renderCtx.dp(1.5f), primitives.fillPaint)
+                    }
                 }
             }
 
-            val color = if (isActive) (if (theme.navStyle == "pill_bar") theme.accent else theme.textPrimary) else theme.navInactive
+            val color = when {
+                theme.navStyle == "terminal_cmd" && isActive -> theme.background
+                theme.navStyle == "maximal_blocks" && isActive -> 0xFF0B0B10.toInt()
+                theme.navStyle == "brutal_tabs" && isActive -> 0xFF000000.toInt()
+                theme.navStyle == "pill_bar" && isActive -> if (theme.isLightTheme) theme.textPrimary else theme.accent
+                theme.navStyle == "glass_bar" && isActive -> 0xFFFFFFFF.toInt()
+                isActive -> theme.textPrimary
+                else -> theme.navInactive
+            }
             val compact = config.nav.compact || !config.nav.showLabels
-            if (compact) {
+            if (theme.navStyle == "terminal_cmd") {
+                val cmd = "[${p.title.take(4).uppercase(Locale.US)}]"
+                typography.configure(primitives.textPaint, theme.monoFamily, isActive, 10f, color, Paint.Align.CENTER)
+                canvas.drawText(cmd, cx, typography.baselineY(hit.centerY(), primitives.textPaint), primitives.textPaint)
+            } else if (theme.navStyle == "minimal_text") {
+                typography.configure(primitives.textPaint, theme.fontFamily, isActive, 10.5f, color, Paint.Align.CENTER)
+                canvas.drawText(p.title, cx, typography.baselineY(hit.centerY(), primitives.textPaint), primitives.textPaint)
+            } else if (compact) {
                 primitives.drawIcon(canvas, p.icon, cx, hit.centerY(), 18f, color)
             } else {
                 primitives.drawIcon(canvas, p.icon, cx, hit.centerY() - renderCtx.dp(6.5f), 15f, color)
-                typography.configure(primitives.textPaint, if (theme.style == "monochrome") theme.monoFamily else theme.fontFamily, isActive, 8.8f, color, Paint.Align.CENTER)
+                typography.configure(primitives.textPaint, if (theme.style == "nothing") theme.monoFamily else theme.fontFamily, isActive, 8.8f, color, Paint.Align.CENTER)
                 canvas.drawText(p.title, cx, hit.centerY() + renderCtx.dp(12.5f), primitives.textPaint)
             }
         }
     }
 
-    // Renders temporary notifications neatly inside the status bar so they NEVER obscure widgets, knobs, or portrait host text.
+    // Renders temporary notifications neatly inside the status bar with automatic light/dark contrast.
     private fun drawToast(canvas: Canvas, msg: String, color: Int, theme: ThemeTokens, centerY: Float) {
-        typography.configure(primitives.textPaint, theme.monoFamily, true, 8.6f, 0xFF0A0D12.toInt(), Paint.Align.CENTER)
+        val lum = (0.299 * android.graphics.Color.red(color) + 0.587 * android.graphics.Color.green(color) + 0.114 * android.graphics.Color.blue(color))
+        val fgColor = if (lum < 140) 0xFFFFFFFF.toInt() else 0xFF0A0D12.toInt()
+        typography.configure(primitives.textPaint, theme.monoFamily, true, 8.6f, fgColor, Paint.Align.CENTER)
         val maxTextW = if (width < height) width - renderCtx.dp(40f) else width * 0.42f
         val clipped = typography.fit(msg, primitives.textPaint, maxTextW)
         val tw = primitives.textPaint.measureText(clipped) + renderCtx.dp(16f)
@@ -466,6 +551,7 @@ class DashboardView(
 
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                hostCallbacks.onGlassTouch(x, y, 1f)
                 downX = x
                 downY = y
                 isSwipingPage = false
@@ -521,6 +607,7 @@ class DashboardView(
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                hostCallbacks.onGlassTouch(x, y, 0f)
                 if (pressedNavIndex >= 0) {
                     val idx = pressedNavIndex
                     pressedNavIndex = -1

@@ -7,6 +7,7 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import com.dockpanel.android.layout.WidgetConfig
 import com.dockpanel.android.render.AnimatedMetric
+import com.dockpanel.android.render.DotMatrixFont
 import com.dockpanel.android.theme.ThemeTokens
 import java.util.Locale
 
@@ -30,7 +31,7 @@ class CpuHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
-        p.drawSurface(canvas, bounds, theme)
+        p.drawSurface(canvas, bounds, theme, cardIndex = 0)
 
         val snap = state.dashboard.metrics
         val cpu = snap?.cpu
@@ -41,8 +42,9 @@ class CpuHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         val stillAnim = animCpu.step()
         if (stillAnim) ctx.callbacks.onRequestSmoothFrame()
 
-        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
-        canvas.drawText("CPU", x, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val hdrText = if (theme.style == "retro_terminal") "[ CPU ]" else "CPU"
+        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, if (theme.style == "neo_brutalism" || theme.style == "maximalism") theme.textPrimary else theme.textMuted)
+        canvas.drawText(hdrText, x, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val badge = when {
             cpu == null || !cpu.available -> "WAIT"
@@ -53,32 +55,47 @@ class CpuHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         canvas.drawText(badge, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val valStr = if (animCpu.hasValue) String.format(Locale.US, "%.0f", animCpu.displayedValue) else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, 40f, if (stale && animCpu.hasValue) theme.warning else theme.textPrimary)
         val bigBase = bounds.top + pad + ctx.dp(46f)
-        canvas.drawText(valStr, x, bigBase, p.textPaint)
-
-        val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
-        t.configure(p.textPaint, theme.monoFamily, false, 15f, theme.accent)
-        canvas.drawText("%", uX, bigBase - ctx.dp(2f), p.textPaint)
+        if (theme.style == "nothing") {
+            val endX = DotMatrixFont.drawText(
+                canvas, valStr, x, bounds.top + pad + ctx.dp(14f), ctx.dp(34f),
+                if (stale) theme.warning else theme.textPrimary,
+                p.withAlpha(theme.textMuted, 42), p.fillPaint
+            )
+            t.configure(p.textPaint, theme.monoFamily, true, 14f, theme.accent)
+            canvas.drawText("%", endX + ctx.dp(2f), bigBase - ctx.dp(2f), p.textPaint)
+        } else {
+            t.configure(p.textPaint, theme.fontFamily, theme.style != "minimal", if (theme.style == "maximalism") 44f else 40f, if (stale && animCpu.hasValue) theme.warning else theme.textPrimary)
+            canvas.drawText(valStr, x, bigBase, p.textPaint)
+            val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
+            t.configure(p.textPaint, theme.monoFamily, theme.style == "neo_brutalism", 15f, theme.accent)
+            canvas.drawText("%", uX, bigBase - ctx.dp(2f), p.textPaint)
+        }
 
         if (cpu != null && cpu.available) {
-            t.configure(p.textPaint, theme.monoFamily, false, 9.0f, theme.textSecondary)
+            t.configure(p.textPaint, theme.monoFamily, false, 8.8f, theme.textSecondary)
             canvas.drawText(String.format(Locale.US, "USR %.0f  SYS %.0f  LOAD %.1f", cpu.userPct, cpu.systemPct, cpu.load1), x, bigBase + ctx.dp(15f), p.textPaint)
         }
 
         val midTop = bigBase + ctx.dp(22f)
         val bottom = bounds.bottom - pad
         if (bottom - midTop > ctx.dp(18f)) {
+            val rightInset = if (theme.cardCornerRadiusDp >= 20f) ctx.dp(6f) else 0f
             val splitX = bounds.left + bounds.width() * 0.56f
             // Compact live sparkline on left
             p.tmpRect.set(x, midTop, splitX - ctx.dp(6f), bottom)
             val hist = snap?.history?.cpu ?: FloatArray(0)
             p.drawChart(canvas, p.tmpRect, hist, hist.size, if (stale) theme.warning else theme.accent, theme.graphStyle)
 
-            // Compact 10-core M4 mini bars on right
+            // Compact 10-core M4 mini bars on right (inset keeps bar #10 clear of rounded corners)
             if (cpu != null && cpu.perCorePct.isNotEmpty()) {
-                p.tmpRect.set(splitX + ctx.dp(2f), midTop, bounds.right - pad, bottom)
-                p.drawBarChart(canvas, p.tmpRect, cpu.perCorePct, theme.accent, theme.success, p.withAlpha(theme.textMuted, 40), cpu.effCores, if (theme.style == "monochrome") 1f else 2.5f)
+                p.tmpRect.set(splitX + ctx.dp(2f), midTop, bounds.right - pad - rightInset, bottom)
+                val barRadius = when (theme.style) {
+                    "retro_terminal", "minimal" -> 0f
+                    "nothing", "neo_brutalism" -> 1f
+                    else -> 2.5f
+                }
+                p.drawBarChart(canvas, p.tmpRect, cpu.perCorePct, theme.accent, if (theme.style == "nothing") theme.textPrimary else theme.success, p.withAlpha(theme.textMuted, 42), cpu.effCores, barRadius)
             }
         }
     }
@@ -107,7 +124,7 @@ class MemHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
-        p.drawSurface(canvas, bounds, theme)
+        p.drawSurface(canvas, bounds, theme, cardIndex = 1)
 
         val snap = state.dashboard.metrics
         val mem = snap?.memory
@@ -117,8 +134,9 @@ class MemHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
 
         if (animMem.step()) ctx.callbacks.onRequestSmoothFrame()
 
-        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
-        canvas.drawText("MEMORY", x, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val hdrText = if (theme.style == "retro_terminal") "[ MEMORY ]" else "MEMORY"
+        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, if (theme.style == "neo_brutalism" || theme.style == "maximalism") theme.textPrimary else theme.textMuted)
+        canvas.drawText(hdrText, x, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val pLabel = when {
             mem == null || !mem.available -> "WAIT"
@@ -135,9 +153,17 @@ class MemHeroWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         canvas.drawText(pLabel, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val pctStr = if (animMem.hasValue) String.format(Locale.US, "%.0f%%", animMem.displayedValue) else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, 34f, if (stale && animMem.hasValue) theme.warning else theme.textPrimary)
         val bigBase = bounds.top + pad + ctx.dp(42f)
-        canvas.drawText(pctStr, x, bigBase, p.textPaint)
+        if (theme.style == "nothing") {
+            DotMatrixFont.drawText(
+                canvas, pctStr, x, bounds.top + pad + ctx.dp(15f), ctx.dp(29f),
+                if (stale) theme.warning else theme.textPrimary,
+                p.withAlpha(theme.textMuted, 40), p.fillPaint
+            )
+        } else {
+            t.configure(p.textPaint, theme.fontFamily, theme.style != "minimal", if (theme.style == "maximalism") 38f else 34f, if (stale && animMem.hasValue) theme.warning else theme.textPrimary)
+            canvas.drawText(pctStr, x, bigBase, p.textPaint)
+        }
 
         if (mem != null && mem.available && mem.totalBytes > 0L) {
             val usedGb = mem.usedBytes / (1024.0 * 1024.0 * 1024.0)
@@ -193,7 +219,7 @@ class GpuTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
-        p.drawSurface(canvas, bounds, theme)
+        p.drawSurface(canvas, bounds, theme, cardIndex = 2)
 
         val snap = state.dashboard.metrics
         val gpu = snap?.gpu
@@ -203,8 +229,9 @@ class GpuTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
 
         if (animGpu.step()) ctx.callbacks.onRequestSmoothFrame()
 
-        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
-        canvas.drawText("GPU", x, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val hdrText = if (theme.style == "retro_terminal") "[ GPU ]" else "GPU"
+        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, if (theme.style == "neo_brutalism" || theme.style == "maximalism") theme.textPrimary else theme.textMuted)
+        canvas.drawText(hdrText, x, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val badge = when {
             gpu == null || !gpu.available -> "N/A"
@@ -215,13 +242,19 @@ class GpuTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         canvas.drawText(badge, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val valStr = if (animGpu.hasValue) String.format(Locale.US, "%.0f", animGpu.displayedValue) else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, 30f, if (stale && animGpu.hasValue) theme.warning else theme.textPrimary)
         val y = bounds.top + pad + ctx.dp(38f)
-        canvas.drawText(valStr, x, y, p.textPaint)
-        if (animGpu.hasValue) {
-            val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
-            t.configure(p.textPaint, theme.monoFamily, false, 12f, theme.success)
-            canvas.drawText("%", uX, y - ctx.dp(2f), p.textPaint)
+        if (theme.style == "nothing") {
+            val ex = DotMatrixFont.drawText(canvas, valStr, x, bounds.top + pad + ctx.dp(14f), ctx.dp(25f), theme.textPrimary, p.withAlpha(theme.textMuted, 40), p.fillPaint)
+            t.configure(p.textPaint, theme.monoFamily, true, 12f, theme.accent)
+            canvas.drawText("%", ex + ctx.dp(2f), y - ctx.dp(2f), p.textPaint)
+        } else {
+            t.configure(p.textPaint, theme.fontFamily, theme.style != "minimal", 30f, if (stale && animGpu.hasValue) theme.warning else theme.textPrimary)
+            canvas.drawText(valStr, x, y, p.textPaint)
+            if (animGpu.hasValue) {
+                val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
+                t.configure(p.textPaint, theme.monoFamily, false, 12f, theme.success)
+                canvas.drawText("%", uX, y - ctx.dp(2f), p.textPaint)
+            }
         }
 
         val cTop = y + ctx.dp(12f)
@@ -256,7 +289,7 @@ class ThermalTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
-        p.drawSurface(canvas, bounds, theme)
+        p.drawSurface(canvas, bounds, theme, cardIndex = 4)
 
         val snap = state.dashboard.metrics
         val th = snap?.thermal
@@ -266,8 +299,9 @@ class ThermalTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
 
         if (animTemp.step()) ctx.callbacks.onRequestSmoothFrame()
 
-        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
-        canvas.drawText("THERMAL", x, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val hdrText = if (theme.style == "retro_terminal") "[ THERMAL ]" else "THERMAL"
+        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, if (theme.style == "neo_brutalism" || theme.style == "maximalism") theme.textPrimary else theme.textMuted)
+        canvas.drawText(hdrText, x, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val pLabel = when {
             th == null || !th.pressureAvailable -> "N/A"
@@ -278,13 +312,19 @@ class ThermalTileWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         canvas.drawText(pLabel, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val valStr = if (animTemp.hasValue) String.format(Locale.US, "%.0f", animTemp.displayedValue) else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, 30f, if (stale && animTemp.hasValue) theme.warning else theme.textPrimary)
         val y = bounds.top + pad + ctx.dp(38f)
-        canvas.drawText(valStr, x, y, p.textPaint)
-        if (animTemp.hasValue) {
-            val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
-            t.configure(p.textPaint, theme.monoFamily, false, 12f, theme.warning)
-            canvas.drawText("°C", uX, y - ctx.dp(2f), p.textPaint)
+        if (theme.style == "nothing") {
+            val ex = DotMatrixFont.drawText(canvas, valStr, x, bounds.top + pad + ctx.dp(14f), ctx.dp(25f), theme.textPrimary, p.withAlpha(theme.textMuted, 40), p.fillPaint)
+            t.configure(p.textPaint, theme.monoFamily, true, 12f, theme.accent)
+            canvas.drawText("°C", ex + ctx.dp(2f), y - ctx.dp(2f), p.textPaint)
+        } else {
+            t.configure(p.textPaint, theme.fontFamily, theme.style != "minimal", 30f, if (stale && animTemp.hasValue) theme.warning else theme.textPrimary)
+            canvas.drawText(valStr, x, y, p.textPaint)
+            if (animTemp.hasValue) {
+                val uX = x + p.textPaint.measureText(valStr) + ctx.dp(3f)
+                t.configure(p.textPaint, theme.monoFamily, false, 12f, theme.warning)
+                canvas.drawText("°C", uX, y - ctx.dp(2f), p.textPaint)
+            }
         }
 
         val cTop = y + ctx.dp(12f)

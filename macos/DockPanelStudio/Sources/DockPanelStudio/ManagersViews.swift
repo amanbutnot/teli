@@ -114,7 +114,7 @@ struct ProfilesManagerView: View {
     }
 }
 
-// MARK: - Themes Editor
+// MARK: - Themes Gallery & Advanced Studio (7 First-Party Design Systems)
 
 struct ThemesManagerView: View {
     @ObservedObject var store: EditorStore
@@ -123,16 +123,24 @@ struct ThemesManagerView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text("Themes").font(.title2.bold())
-                Text("Global theme selection with inheritance: Global → Page → Widget overrides")
-                    .font(.caption).foregroundStyle(.secondary)
-
-                HStack(spacing: 14) {
-                    themeCard(.expressiveDark)
-                    themeCard(.monochrome)
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Theme Studio — 7 Design Systems").font(.title2.bold())
+                        Text("Distinct geometry, typography, charts, navigation & real OpenGL ES 2.0 Liquid Glass")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text("Inheritance: Global → Page → Widget")
+                        .font(.caption2.monospaced()).foregroundStyle(.secondary)
                 }
 
-                GroupBox("Active Global Preferences") {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14)], spacing: 14) {
+                    ForEach(StudioThemeTokens.primarySeven) { t in
+                        themeCard(t)
+                    }
+                }
+
+                GroupBox("Device Rendering & Global Preferences") {
                     if let d = store.draft {
                         VStack(alignment: .leading, spacing: 10) {
                             Toggle("Compact Bottom Navigation", isOn: Binding(
@@ -157,40 +165,66 @@ struct ThemesManagerView: View {
     }
 
     private func themeCard(_ t: StudioThemeTokens) -> some View {
-        let active = (store.draft?.activeThemeId ?? client.snapshot?.dashboard?.activeThemeId) == t.id
+        let currentId = store.draft?.activeThemeId ?? client.snapshot?.dashboard?.activeThemeId ?? "material3_expressive"
+        let baseActive = StudioThemeTokens.byId(currentId).baseId == t.baseId
+        let variants = StudioThemeTokens.variants(for: t.baseId)
+
         return VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text(t.name).font(.headline)
                 Spacer()
-                if active {
-                    Text("ACTIVE").font(.caption2.bold()).foregroundStyle(.green)
-                }
+                Text(t.complexity)
+                    .font(.caption2.bold())
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(t.glassEnabled ? Color.cyan.opacity(0.2) : Color.primary.opacity(0.08), in: Capsule())
+                    .foregroundStyle(t.glassEnabled ? .cyan : .secondary)
             }
-            RoundedRectangle(cornerRadius: t.cardCornerRadiusDp)
+            Text(t.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+
+            // Distinct miniature preview swatch
+            RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.65)
                 .fill(Color(hex: t.background))
-                .frame(height: 84)
+                .frame(height: 82)
                 .overlay(
                     HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.7)
+                        RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.45)
                             .fill(Color(hex: t.surface))
+                            .overlay(RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.45).stroke(Color(hex: t.border), lineWidth: t.showCardBorders ? max(1, t.borderWidthDp * 0.8) : 0))
                             .overlay(Text("34%").font(.system(.title3, design: t.isMonospace ? .monospaced : .default).bold()).foregroundStyle(Color(hex: t.textPrimary)))
-                        RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.7)
-                            .fill(Color(hex: t.surface))
-                            .overlay(Circle().fill(Color(hex: t.accent)).frame(width: 24, height: 24))
+                        RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.45)
+                            .fill(Color(hex: t.surfaceElevated))
+                            .overlay(RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.45).stroke(Color(hex: t.border), lineWidth: t.showCardBorders ? max(1, t.borderWidthDp * 0.8) : 0))
+                            .overlay(Circle().fill(Color(hex: t.accent)).frame(width: 22, height: 22))
                     }
                     .padding(10)
                 )
-            Text("Corner \(Int(t.cardCornerRadiusDp))dp • Border \(Int(t.borderWidthDp))dp • Nav \(t.navStyle)")
-                .font(.caption2.monospaced()).foregroundStyle(.secondary)
-            Button(active ? "Active on Device" : "Apply \(t.name)") {
-                store.setGlobalTheme(t.id, client: client)
-                Task { await client.setTheme(t.id) }
+                .overlay(RoundedRectangle(cornerRadius: t.cardCornerRadiusDp * 0.65).stroke(baseActive ? Color.green : Color.primary.opacity(0.1), lineWidth: baseActive ? 2 : 1))
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(variants, id: \.id) { v in
+                        let vActive = currentId == v.id
+                        if vActive {
+                            Button(v.label) {
+                                store.setGlobalTheme(v.id, client: client)
+                                Task { await client.setTheme(v.id) }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            .controlSize(.small)
+                        } else {
+                            Button(v.label) {
+                                store.setGlobalTheme(v.id, client: client)
+                                Task { await client.setTheme(v.id) }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.borderedProminent)
-            .disabled(active)
         }
-        .padding(14)
-        .frame(maxWidth: .infinity)
+        .padding(13)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
     }
 }

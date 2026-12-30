@@ -1,0 +1,19 @@
+=== PER-THEME MEMORY BENCHMARK (Vivo 1609, KB) ===
+material3_expressive         | TOTAL= 51575 | Native= 15629 | Dalvik= 4160 | EGL= 4800 | GL= 19684
+material3_expressive_light   | TOTAL= 51870 | Native= 16403 | Dalvik= 4253 | EGL= 4800 | GL= 18600
+liquid_glass                 | TOTAL= 52175 | Native= 18662 | Dalvik= 2479 | EGL= 5400 | GL= 17172
+liquid_glass_high            | TOTAL= 57922 | Native= 19453 | Dalvik= 2519 | EGL= 7800 | GL= 19676
+liquid_glass_eco             | TOTAL= 54807 | Native= 19557 | Dalvik= 2291 | EGL= 7200 | GL= 17312
+liquid_glass_optical_test    | TOTAL= 58889 | Native= 19401 | Dalvik= 2435 | EGL= 8400 | GL= 20148
+nothing_os                   | TOTAL= 66521 | Native= 16965 | Dalvik= 2443 | EGL= 4800 | GL= 33920
+nothing_os_light             | TOTAL= 60767 | Native= 16101 | Dalvik= 2095 | EGL= 4800 | GL= 29368
+neo_brutalism                | TOTAL= 59374 | Native= 18172 | Dalvik= 2175 | EGL= 4800 | GL= 25792
+retro_terminal               | TOTAL= 59386 | Native= 17092 | Dalvik= 2235 | EGL= 4200 | GL= 27412
+retro_terminal_amber         | TOTAL= 55250 | Native= 17576 | Dalvik= 2187 | EGL= 4800 | GL= 22260
+minimal_monochrome           | TOTAL= 53626 | Native= 18610 | Dalvik= 2227 | EGL= 4800 | GL= 19572
+minimal_monochrome_white     | TOTAL= 52310 | Native= 18322 | Dalvik= 2227 | EGL= 4200 | GL= 19124
+maximalism                   | TOTAL= 58155 | Native= 17822 | Dalvik= 2219 | EGL= 4800 | GL= 24864
+maximalism_memphis           | TOTAL= 57377 | Native= 18938 | Dalvik= 2247 | EGL= 4200 | GL= 23524
+
+50-SWITCH TEST (minimal_monochrome before->after): TOTAL 60297 -> 71868 KB | GL 23760 -> 31944 KB | EGL 4200 -> 4800 KB
+RTT: {'samples': 100, 'lastMs': 7.379769, 'minMs': 1.926616, 'p50Ms': 7.689, 'p95Ms': 175.024, 'p99Ms': 239.809, 'avgMs': 29.044898480000008, 'maxMs': 274.885693} | dropped=0

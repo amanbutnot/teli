@@ -223,15 +223,16 @@ class MetricSparklineWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
-        p.drawSurface(canvas, bounds, theme)
+        p.drawSurface(canvas, bounds, theme, cardIndex = 3)
 
         val pad = ctx.dp(theme.widgetPaddingDp)
         val snap = state.dashboard.metrics
         val net = snap?.network
         val stale = snap == null || snap.isStale(android.os.SystemClock.elapsedRealtime())
 
-        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
-        canvas.drawText(widgetConfig.title, bounds.left + pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val hdrText = if (theme.style == "retro_terminal") "[ ${widgetConfig.title} ]" else widgetConfig.title
+        t.configure(p.textPaint, theme.monoFamily, true, 9.5f, if (theme.style == "neo_brutalism" || theme.style == "maximalism") theme.textPrimary else theme.textMuted)
+        canvas.drawText(hdrText, bounds.left + pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val badge = when {
             net == null || !net.available -> "WAIT"

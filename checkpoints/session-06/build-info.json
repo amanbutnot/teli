@@ -1,0 +1,43 @@
+{
+  "session": 6,
+  "version": "0.6.0",
+  "android": {
+    "versionCode": 6,
+    "versionName": "0.6.0",
+    "apkPath": "releases/DockPanel-Android.apk",
+    "apkBytes": 1192057,
+    "minSdk": 23,
+    "targetSdk": 35,
+    "signedV1": true,
+    "signedV2": true,
+    "coldStartMs": 548,
+    "coldStartWaitMs": 575,
+    "pssKb": {
+      "material3_expressive": 51575,
+      "material3_expressive_light": 51870,
+      "liquid_glass_balanced": 52175,
+      "liquid_glass_high": 57922,
+      "liquid_glass_eco": 54807,
+      "liquid_glass_optical_test": 58889,
+      "nothing_os": 66521,
+      "nothing_os_light": 60767,
+      "neo_brutalism": 59374,
+      "retro_terminal": 59386,
+      "retro_terminal_amber": 55250,
+      "minimal_monochrome": 53626,
+      "minimal_monochrome_white": 52310,
+      "maximalism": 58155,
+      "maximalism_memphis": 57377
+    },
+    "fiftySwitchTestKb": {
+      "beforeTotal": 60297,
+      "afterTotal": 71868,
+      "beforeGl": 23760,
+      "afterGl": 31944,
+      "beforeEgl": 4200,
+      "afterEgl": 4800
+    }
+  },
+  "core": { "version": "0.6.0", "cgoEnabled": true },
+  "studio": { "version": "0.6.0", "buildNumber": "6", "swiftBuildTimeSec": 21.12 }
+}

@@ -29,7 +29,7 @@ class Primitives(private val density: Float) {
     fun drawDotGrid(canvas: Canvas, width: Float, height: Float, color: Int) {
         val step = dp(16f)
         fillPaint.color = color
-        val r = dp(0.9f)
+        val r = dp(0.95f)
         var y = step / 2f
         while (y < height) {
             var x = step / 2f
@@ -41,15 +41,171 @@ class Primitives(private val density: Float) {
         }
     }
 
-    fun drawSurface(canvas: Canvas, rect: RectF, theme: ThemeTokens, elevated: Boolean = false) {
+    /**
+     * Lightweight procedural background decoration for Maximalism, Nothing OS, and Retro Terminal.
+     * Kept strictly behind content so hitboxes and typography stay crisp.
+     */
+    fun drawBackgroundDecorations(canvas: Canvas, width: Float, height: Float, theme: ThemeTokens) {
+        when (theme.style) {
+            "nothing" -> {
+                if (theme.dotGridOverlay) {
+                    drawDotGrid(canvas, width, height, withAlpha(theme.border, if (theme.isLightTheme) 190 else 145))
+                }
+            }
+            "maximalism" -> {
+                when (theme.patternStyle) {
+                    "checker" -> {
+                        val sz = dp(24f)
+                        fillPaint.color = withAlpha(0xFFC8FF00.toInt(), 36)
+                        var row = 0
+                        var y = 0f
+                        while (y < height) {
+                            var col = 0
+                            var x = 0f
+                            while (x < width) {
+                                if ((row + col) % 2 == 0) canvas.drawRect(x, y, x + sz, y + sz, fillPaint)
+                                x += sz; col++
+                            }
+                            y += sz; row++
+                        }
+                    }
+                    "stripes" -> {
+                        strokePaint.style = Paint.Style.STROKE
+                        strokePaint.strokeWidth = dp(10f)
+                        strokePaint.color = withAlpha(0xFFFFD84D.toInt(), 58)
+                        var x = -height
+                        while (x < width + height) {
+                            canvas.drawLine(x, height, x + height, 0f, strokePaint)
+                            x += dp(32f)
+                        }
+                    }
+                    else -> {
+                        // Memphis geometric shapes (original DockPanel procedural pattern)
+                        fillPaint.color = withAlpha(0xFFC8FF00.toInt(), 62)
+                        canvas.drawCircle(width * 0.08f, height * 0.16f, dp(42f), fillPaint)
+                        fillPaint.color = withAlpha(0xFFFF2E93.toInt(), 70)
+                        canvas.drawCircle(width * 0.94f, height * 0.80f, dp(58f), fillPaint)
+                        // Subtle polka accent dots
+                        fillPaint.color = withAlpha(0xFFFFFFFF.toInt(), 52)
+                        val step = dp(26f)
+                        var y = step / 2f
+                        while (y < height) {
+                            var x = step / 2f
+                            while (x < width) {
+                                canvas.drawCircle(x, y, dp(2.0f), fillPaint)
+                                x += step
+                            }
+                            y += step
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** Subtle static horizontal CRT scanlines for Retro Terminal (zero flicker). */
+    fun drawScanlines(canvas: Canvas, width: Float, height: Float, theme: ThemeTokens) {
+        if (theme.scanlineAlpha <= 0) return
+        fillPaint.color = (theme.scanlineAlpha.coerceIn(0, 90) shl 24)
+        var y = 0f
+        val step = dp(3f)
+        while (y < height) {
+            canvas.drawRect(0f, y, width, y + dp(1f), fillPaint)
+            y += step
+        }
+    }
+
+    fun drawSurface(canvas: Canvas, rect: RectF, theme: ThemeTokens, elevated: Boolean = false, cardIndex: Int = 0) {
         val r = dp(theme.cardCornerRadiusDp)
-        fillPaint.color = if (elevated) theme.surfaceElevated else theme.surface
-        canvas.drawRoundRect(rect, r, r, fillPaint)
-        if (theme.showCardBorders && theme.borderWidthDp > 0f) {
-            strokePaint.style = Paint.Style.STROKE
-            strokePaint.strokeWidth = dp(theme.borderWidthDp)
-            strokePaint.color = theme.border
-            canvas.drawRoundRect(rect, r, r, strokePaint)
+        when (theme.style) {
+            "liquid_glass" -> {
+                // Optical refraction + Fresnel rim live in LiquidGlassView underneath!
+                if (elevated) {
+                    fillPaint.color = withAlpha(0xFFFFFFFF.toInt(), 42)
+                    canvas.drawRoundRect(rect, r, r, fillPaint)
+                }
+            }
+            "minimal" -> {
+                // Swiss typography-led minimalism: zero box, razor-thin bottom rule only.
+                if (elevated) {
+                    fillPaint.color = theme.surfaceElevated
+                    canvas.drawRect(rect, fillPaint)
+                }
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = dp(0.9f)
+                strokePaint.color = theme.border
+                canvas.drawLine(rect.left, rect.bottom, rect.right, rect.bottom, strokePaint)
+            }
+            "neo_brutalism" -> {
+                val off = dp(theme.hardShadowOffsetDp)
+                if (off > 0f) {
+                    tmpRect.set(rect.left + off, rect.top + off, rect.right + off, rect.bottom + off)
+                    fillPaint.color = theme.hardShadowColor
+                    canvas.drawRoundRect(tmpRect, r, r, fillPaint)
+                }
+                fillPaint.color = if (elevated) theme.surfaceElevated else theme.cardColorAt(cardIndex)
+                canvas.drawRoundRect(rect, r, r, fillPaint)
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = dp(theme.borderWidthDp.coerceAtLeast(2f))
+                strokePaint.color = theme.border
+                canvas.drawRoundRect(rect, r, r, strokePaint)
+            }
+            "maximalism" -> {
+                val off = dp(theme.hardShadowOffsetDp)
+                if (off > 0f) {
+                    tmpRect.set(rect.left + off, rect.top + off, rect.right + off, rect.bottom + off)
+                    fillPaint.color = theme.hardShadowColor
+                    canvas.drawRoundRect(tmpRect, r, r, fillPaint)
+                }
+                fillPaint.color = if (elevated) theme.surfaceElevated else theme.cardColorAt(cardIndex)
+                canvas.drawRoundRect(rect, r, r, fillPaint)
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = dp(theme.borderWidthDp.coerceAtLeast(2f))
+                strokePaint.color = theme.border
+                canvas.drawRoundRect(rect, r, r, strokePaint)
+            }
+            "retro_terminal" -> {
+                fillPaint.color = if (elevated) theme.surfaceElevated else theme.surface
+                canvas.drawRect(rect, fillPaint)
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = dp(1.1f)
+                strokePaint.color = theme.border
+                canvas.drawRect(rect, strokePaint)
+                // Bright phosphor corner brackets
+                val bl = dp(6f)
+                strokePaint.strokeWidth = dp(1.8f)
+                strokePaint.color = theme.accent
+                canvas.drawLine(rect.left, rect.top, rect.left + bl, rect.top, strokePaint)
+                canvas.drawLine(rect.left, rect.top, rect.left, rect.top + bl, strokePaint)
+                canvas.drawLine(rect.right - bl, rect.top, rect.right, rect.top, strokePaint)
+                canvas.drawLine(rect.right, rect.top, rect.right, rect.top + bl, strokePaint)
+                canvas.drawLine(rect.left, rect.bottom - bl, rect.left, rect.bottom, strokePaint)
+                canvas.drawLine(rect.left, rect.bottom, rect.left + bl, rect.bottom, strokePaint)
+                canvas.drawLine(rect.right - bl, rect.bottom, rect.right, rect.bottom, strokePaint)
+                canvas.drawLine(rect.right, rect.bottom - bl, rect.right, rect.bottom, strokePaint)
+            }
+            "nothing" -> {
+                fillPaint.color = if (elevated) theme.surfaceElevated else theme.surface
+                canvas.drawRoundRect(rect, r, r, fillPaint)
+                strokePaint.style = Paint.Style.STROKE
+                strokePaint.strokeWidth = dp(1f)
+                strokePaint.color = theme.border
+                canvas.drawRoundRect(rect, r, r, strokePaint)
+                // Subtle industrial registration dot in bottom-right
+                fillPaint.color = withAlpha(theme.textMuted, 130)
+                canvas.drawCircle(rect.right - dp(7f), rect.bottom - dp(7f), dp(1.4f), fillPaint)
+            }
+            else -> {
+                // Material 3 Expressive: rotating tonal pastel surface, generous radii
+                fillPaint.color = if (elevated) theme.surfaceElevated else theme.cardColorAt(cardIndex)
+                canvas.drawRoundRect(rect, r, r, fillPaint)
+                if (theme.showCardBorders && theme.borderWidthDp > 0f) {
+                    strokePaint.style = Paint.Style.STROKE
+                    strokePaint.strokeWidth = dp(theme.borderWidthDp)
+                    strokePaint.color = theme.border
+                    canvas.drawRoundRect(rect, r, r, strokePaint)
+                }
+            }
         }
     }
 
@@ -125,6 +281,43 @@ class Primitives(private val density: Float) {
         }
         maxV *= 1.15f
 
+        if (graphStyle == "dot_matrix") {
+            // Nothing OS authentic dotted column graph
+            val cols = count.coerceAtMost(24)
+            val rows = 6
+            val stepX = rect.width() / cols.coerceAtLeast(1)
+            val stepY = rect.height() / rows
+            val dotR = min(stepX, stepY) * 0.28f
+            for (c in 0 until cols) {
+                val srcIdx = ((c.toFloat() / (cols - 1).coerceAtLeast(1)) * (count - 1)).toInt().coerceIn(0, count - 1)
+                val litRows = ((values[srcIdx] / maxV).coerceIn(0f, 1f) * rows).toInt()
+                val cx = rect.left + c * stepX + stepX * 0.5f
+                for (r in 0 until rows) {
+                    val cy = rect.bottom - r * stepY - stepY * 0.5f
+                    fillPaint.color = if (r < litRows) color else withAlpha(color, 38)
+                    canvas.drawCircle(cx, cy, dotR, fillPaint)
+                }
+            }
+            return
+        }
+
+        if (graphStyle == "ascii_bar") {
+            // Retro Terminal phosphor stepped block histogram
+            val cols = count.coerceAtMost(24)
+            val stepX = rect.width() / cols.coerceAtLeast(1)
+            val barW = (stepX * 0.65f).coerceAtLeast(dp(2f))
+            for (c in 0 until cols) {
+                val srcIdx = ((c.toFloat() / (cols - 1).coerceAtLeast(1)) * (count - 1)).toInt().coerceIn(0, count - 1)
+                val h = (values[srcIdx] / maxV).coerceIn(0f, 1f) * rect.height()
+                val l = rect.left + c * stepX + (stepX - barW) * 0.5f
+                fillPaint.color = withAlpha(color, 40)
+                canvas.drawRect(l, rect.top, l + barW, rect.bottom, fillPaint)
+                fillPaint.color = color
+                canvas.drawRect(l, rect.bottom - h, l + barW, rect.bottom, fillPaint)
+            }
+            return
+        }
+
         tmpPath.reset()
         fillPath.reset()
         val stepX = rect.width() / (count - 1).coerceAtLeast(1)
@@ -137,7 +330,7 @@ class Primitives(private val density: Float) {
                 tmpPath.moveTo(px, py)
                 fillPath.moveTo(px, rect.bottom)
                 fillPath.lineTo(px, py)
-            } else if (graphStyle == "sharp_step") {
+            } else if (graphStyle == "sharp_step" || graphStyle == "brutal_thick") {
                 tmpPath.lineTo(px, prevY)
                 tmpPath.lineTo(px, py)
                 fillPath.lineTo(px, prevY)
@@ -153,12 +346,26 @@ class Primitives(private val density: Float) {
         fillPath.lineTo(rect.right, rect.bottom)
         fillPath.close()
 
-        fillPaint.color = withAlpha(color, if (graphStyle == "sharp_step") 22 else 44)
-        canvas.drawPath(fillPath, fillPaint)
+        val fillAlpha = when (graphStyle) {
+            "minimal_thin" -> 0
+            "brutal_thick" -> 90
+            "maximal_bold" -> 95
+            "sharp_step" -> 22
+            else -> 44
+        }
+        if (fillAlpha > 0) {
+            fillPaint.color = withAlpha(color, fillAlpha)
+            canvas.drawPath(fillPath, fillPaint)
+        }
 
         strokePaint.style = Paint.Style.STROKE
-        strokePaint.strokeWidth = dp(if (graphStyle == "sharp_step") 1.5f else 2f)
-        strokePaint.strokeCap = if (graphStyle == "sharp_step") Paint.Cap.SQUARE else Paint.Cap.ROUND
+        strokePaint.strokeWidth = dp(when (graphStyle) {
+            "minimal_thin" -> 1.25f
+            "brutal_thick", "maximal_bold" -> 2.8f
+            "sharp_step" -> 1.5f
+            else -> 2.0f
+        })
+        strokePaint.strokeCap = if (graphStyle == "sharp_step" || graphStyle == "brutal_thick") Paint.Cap.SQUARE else Paint.Cap.ROUND
         strokePaint.color = color
         canvas.drawPath(tmpPath, strokePaint)
     }
@@ -260,19 +467,26 @@ class Primitives(private val density: Float) {
     ) {
         val n = values.size
         if (n == 0) return
-        val gap = dp(4f)
-        val barW = ((rect.width() - gap * (n - 1)) / n).coerceAtLeast(dp(3f))
+        // Capture bounds upfront in case caller passed this.tmpRect (aliasing guard).
+        val rLeft = rect.left
+        val rTop = rect.top
+        val rRight = rect.right
+        val rBottom = rect.bottom
+        val rWidth = rRight - rLeft
+        val rHeight = rBottom - rTop
+        val gap = dp(3.5f)
+        val barW = ((rWidth - gap * (n - 1)) / n).coerceAtLeast(dp(2.5f))
         val r = dp(radiusDp)
         for (i in 0 until n) {
-            val l = rect.left + i * (barW + gap)
+            val l = rLeft + i * (barW + gap)
             val right = l + barW
-            tmpRect.set(l, rect.top, right, rect.bottom)
+            tmpRect.set(l, rTop, right, rBottom)
             fillPaint.color = trackColor
             canvas.drawRoundRect(tmpRect, r, r, fillPaint)
             val frac = (values[i] / 100f).coerceIn(0f, 1f)
             if (frac > 0.01f) {
-                val h = rect.height() * frac
-                tmpRect.set(l, rect.bottom - h, right, rect.bottom)
+                val h = rHeight * frac
+                tmpRect.set(l, rBottom - h, right, rBottom)
                 fillPaint.color = if (i < splitIdx) secondaryColor else primaryColor
                 canvas.drawRoundRect(tmpRect, r, r, fillPaint)
             }

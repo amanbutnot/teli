@@ -52,8 +52,15 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Studio | Device Manager + on-demand screenshot capture | Tested on actual device | 5 | Serial-scoped `/api/device/screenshot`, restart app, repair ADB |
 | Security | CSPRNG `.studio-token` bearer auth (mode `0600`) | Tested on actual device | 5 | `HTTP 401` on unauth POST & screenshot, `HTTP 200` w/ token |
 | Android | Portrait status-bar toast overlap fix | Tested on actual device | 5 | Verified `720×1280` capture (`04-portrait-controls-toast.png`) |
-| Studio | Theme Studio (7 mandatory themes) | Not started | 6 | Planned |
-| Screensavers | 16 mandatory animated screensavers | Not started | 7 | Planned |
+| Studio | Theme Studio Gallery (7 first-party design systems + 15 variants) | Tested on actual device | 6 | Replaced Cybersecurity/Cyberpunk placeholder with Maximalism |
+| Themes | Material 3 Expressive (`dark`, `light`) | Tested on actual device | 6 | Rotating tonal pastel cards, `24 dp` radii, pill nav (`50.4 MB` PSS) |
+| Themes | Real Liquid Glass (GLES 2.0 SDF refraction, blur, dispersion, Fresnel) | Tested on actual device | 6 | Verified w/ `optical_grid` test & portrait (`51.0–57.5 MB` PSS) |
+| Themes | Nothing OS (`dark`, `light`, original 5×7 `DotMatrixFont`) | Tested on actual device | 6 | Dot-matrix numerals & dotted column graphs (`59.3–65.0 MB` PSS) |
+| Themes | Neo Brutalism (`pop`, `acid`) | Tested on actual device | 6 | Thick black outlines, hard offset shadows, Neo Controls verified |
+| Themes | Retro Terminal (`green`, `amber`, `white`) | Tested on actual device | 6 | Bracketed headers, scanlines, block histograms, `[SYST]` nav |
+| Themes | Minimal Monochrome (`black`, `charcoal`, `white`) | Tested on actual device | 6 | Ultra-clean Swiss minimalism, zero borders/dots (`51.1–52.4 MB` PSS) |
+| Themes | Maximalism (`pop_art`, `memphis`, `editorial`) | Tested on actual device | 6 | Procedural patterns, electric blue/pink/acid poster design |
+| Screensavers | 16 mandatory animated screensavers | Not started | 7 | Planned (reusing `LiquidGlassView` EGL/GLES2 pattern) |
 | Productivity | Clocks, Pomodoro, notes, reminders, weather | Not started | 8 | Planned |
 | Media | Apple Music / Spotify integration + visualizer | Not started | 8 | Planned |
 | Automation | Rule-based automation engine | Not started | 8 | Planned |
