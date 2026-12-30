@@ -173,6 +173,46 @@ func (m *Manager) LaunchApp() error {
 	return err
 }
 
+// RestartApp force-stops and relaunches DockPanel on the target device only.
+func (m *Manager) RestartApp() error {
+	st := m.GetStatus()
+	if st.TargetSerial == "" || st.State != "device" {
+		return fmt.Errorf("target device not ready (state=%s)", st.State)
+	}
+	if _, err := m.runADB(5*time.Second, "-s", st.TargetSerial, "shell", "am", "force-stop", DefaultPackage); err != nil {
+		return err
+	}
+	time.Sleep(150 * time.Millisecond)
+	_, err := m.runADB(6*time.Second, "-s", st.TargetSerial, "shell", "am", "start", "-n", DefaultActivity)
+	return err
+}
+
+// CaptureScreenshot runs a serial-scoped on-demand PNG screencap on the target device.
+// Callers must invoke this explicitly (never in a polling loop).
+func (m *Manager) CaptureScreenshot() ([]byte, error) {
+	st := m.GetStatus()
+	if st.TargetSerial == "" || st.State != "device" {
+		return nil, fmt.Errorf("target device not ready (state=%s)", st.State)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, m.adbPath, "-s", st.TargetSerial, "exec-out", "screencap", "-p")
+	var out, stderr bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		msg := strings.TrimSpace(stderr.String())
+		if msg == "" {
+			msg = err.Error()
+		}
+		return nil, fmt.Errorf("adb screencap: %s", msg)
+	}
+	if out.Len() < 8 || !bytes.Equal(out.Bytes()[:8], []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A}) {
+		return nil, fmt.Errorf("screencap did not return valid PNG data (%d bytes)", out.Len())
+	}
+	return out.Bytes(), nil
+}
+
 func (m *Manager) setStatus(st Status) {
 	m.mu.Lock()
 	m.status = st

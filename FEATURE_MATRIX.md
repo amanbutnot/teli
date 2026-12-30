@@ -43,7 +43,15 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Security | CSRF `Origin` header rejection (`HTTP 403`) | Tested on actual device | 4 | Enforced on both `/api/*` and `/ws` |
 | Studio | Actions, Touchpad, Permissions & RTT percentiles | Implemented | 4 | Open Accessibility Settings shortcut included |
 | Studio | Native SwiftUI macOS 26 app shell & MenuBarExtra | Implemented | 1 | ARM64 `.app` built, launched, polling Core live |
-| Studio | Drag-and-drop Dashboard Studio & inspector | Not started | 5 | Planned |
+| Studio | Visual Dashboard Builder (drag/move, resize, grid, snap, inspector) | Implemented | 5 | `DashboardEditorView`, `PreviewCanvasView`, `PropertyInspectorView`, 0-warning build |
+| Studio | Widget Catalog (17 available + 3 upcoming) | Implemented | 5 | Searchable, category-filtered library |
+| Studio | Grouped 40-step Undo/Redo + Draft / Live Edit | Implemented | 5 | `⌘Z` / `⌘⇧Z` / `⌘S`, 350 ms debounced live edit |
+| Studio | Profiles Manager + `.dockpanel` Export/Import | Tested on actual device | 5 | 4 built-ins, CRUD, live profile switch on Vivo |
+| Studio | Asset Manager (SHA-256 dedup, magic-byte validation, 4 MB cap) | Tested on actual device | 5 | Path traversal & spoof rejection verified live |
+| Studio | Theme Override Editor (Global → Page → Widget + reset) | Tested on actual device | 5 | Purple `#C4B5FD` + `24dp` radius verified on Vivo (`03-custom-override-page.png`) |
+| Studio | Device Manager + on-demand screenshot capture | Tested on actual device | 5 | Serial-scoped `/api/device/screenshot`, restart app, repair ADB |
+| Security | CSPRNG `.studio-token` bearer auth (mode `0600`) | Tested on actual device | 5 | `HTTP 401` on unauth POST & screenshot, `HTTP 200` w/ token |
+| Android | Portrait status-bar toast overlap fix | Tested on actual device | 5 | Verified `720×1280` capture (`04-portrait-controls-toast.png`) |
 | Studio | Theme Studio (7 mandatory themes) | Not started | 6 | Planned |
 | Screensavers | 16 mandatory animated screensavers | Not started | 7 | Planned |
 | Productivity | Clocks, Pomodoro, notes, reminders, weather | Not started | 8 | Planned |

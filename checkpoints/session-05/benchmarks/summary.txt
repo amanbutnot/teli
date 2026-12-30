@@ -1,0 +1,19 @@
+=== ANDROID MEMINFO (v0.5.0) ===
+  Native Heap    16983    16204        0        0    48320    43456     4863
+  Dalvik Heap     3976     3908        0        0    11554    10660      894
+   EGL mtrack     4800     4800        0        0                           
+    GL mtrack    14772    14772        0        0                           
+        TOTAL    48267    42024     2876        0    59874    54116     5757
+         Native Heap:    16204
+               TOTAL:    48267      TOTAL SWAP (KB):        0
+=== CORE RSS/CPU ===
+  PID    RSS  %CPU COMMAND
+71328  24656   0.7 ./releases/DockPanel-Studio.app/Contents/Resources/dockpanel-core
+=== STUDIO RSS/CPU ===
+  PID    RSS  %CPU COMMAND
+71381 131120   0.4 /Users/aman/Projects/Personal/teli/releases/DockPanel-Studio.app/Contents/MacOS/DockPanelStudio
+=== ARTIFACT SIZES ===
+-rw-r--r--@ 1 aman  staff   1.1M Dec 30 22:56 releases/DockPanel-Android.apk
+-rwxr-xr-x@ 1 aman  staff   3.1M Dec 30 22:58 releases/DockPanel-Studio.app/Contents/MacOS/DockPanelStudio
+-rwxr-xr-x@ 1 aman  staff   8.7M Dec 30 22:58 releases/DockPanel-Studio.app/Contents/Resources/dockpanel-core
+RTT: {'samples': 41, 'lastMs': 2.466308, 'minMs': 2.022, 'p50Ms': 4.696, 'p95Ms': 18.414846, 'p99Ms': 58.01, 'avgMs': 9.202579804878047, 'maxMs': 81.655539} DROPPED: 0 DEDUPED: 0

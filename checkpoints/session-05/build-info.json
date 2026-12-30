@@ -1,0 +1,42 @@
+{
+  "session": 5,
+  "version": "0.5.0",
+  "android": {
+    "versionCode": 5,
+    "versionName": "0.5.0",
+    "apkPath": "releases/DockPanel-Android.apk",
+    "apkBytes": 1113589,
+    "minSdk": 23,
+    "targetSdk": 35,
+    "signedV1": true,
+    "signedV2": true,
+    "coldStartMs": 455,
+    "coldStartWaitMs": 526,
+    "totalPssKb": 48267,
+    "glMtrackKb": 14772,
+    "dalvikHeapKb": 3976
+  },
+  "core": {
+    "version": "0.5.0",
+    "goVersion": "1.25.3",
+    "cgoEnabled": true,
+    "rssKb": 24656,
+    "cpuPct": 0.7
+  },
+  "studio": {
+    "version": "0.5.0",
+    "buildNumber": "5",
+    "swiftBuildTimeSec": 9.33,
+    "rssKb": 131120,
+    "cpuPct": 0.4
+  },
+  "usbRtt": {
+    "samples": 41,
+    "minMs": 2.022,
+    "p50Ms": 4.696,
+    "p95Ms": 18.415,
+    "avgMs": 9.203,
+    "maxMs": 81.656,
+    "droppedTelemetry": 0
+  }
+}

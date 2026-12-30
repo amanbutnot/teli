@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/auth"
 	"dockpanel/core/internal/config"
 	"dockpanel/core/internal/hub"
 )
@@ -42,6 +43,11 @@ func main() {
 		cfg.AutoADB = false
 	}
 
+	studioToken, err := auth.LoadOrCreate(auth.DefaultTokenPath())
+	if err != nil {
+		log.Fatalf("failed to initialize Studio auth token: %v", err)
+	}
+
 	var adbMgr *adb.Manager
 	if cfg.AutoADB {
 		adbMgr = adb.NewManager(cfg.ADBSerial, cfg.WSPort)
@@ -70,6 +76,19 @@ func main() {
 			if orig := r.Header.Get("Origin"); orig != "" {
 				http.Error(w, "Cross-origin request rejected", http.StatusForbidden)
 				return
+			}
+			// Require CSPRNG bearer token on all mutating endpoints and screenshot capture.
+			needsAuth := r.Method != http.MethodGet && r.Method != http.MethodHead && r.Method != http.MethodOptions
+			if r.URL.Path == "/api/device/screenshot" {
+				needsAuth = true
+			}
+			if needsAuth {
+				if err := auth.Verify(studioToken, r.Header.Get("X-DockPanel-Token")); err != nil {
+					w.Header().Set("Content-Type", "application/json; charset=utf-8")
+					w.WriteHeader(http.StatusUnauthorized)
+					_, _ = w.Write([]byte(`{"ok":false,"error":"unauthorized: valid X-DockPanel-Token required"}`))
+					return
+				}
 			}
 			apiMux.ServeHTTP(w, r)
 		}),

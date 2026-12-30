@@ -341,34 +341,42 @@ class DashboardView(
         val cy = rect.centerY() + renderCtx.dp(1f)
         val pad = renderCtx.dp(12f)
 
-        val dotColor = when (s?.linkState) {
-            LinkState.CONNECTED -> theme.success
-            LinkState.CONNECTING -> theme.warning
-            else -> theme.error
-        }
-        primitives.fillPaint.color = dotColor
-        canvas.drawCircle(pad + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
+        val isPortrait = width < height
+        val hideTitleForToast = isPortrait && statusToast != null
+        val hideRightForToast = isPortrait && statusToast != null
 
-        val titleText = page.title.uppercase(Locale.US)
-        typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, theme.textPrimary)
-        canvas.drawText(titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
+        if (!hideTitleForToast) {
+            val dotColor = when (s?.linkState) {
+                LinkState.CONNECTED -> theme.success
+                LinkState.CONNECTING -> theme.warning
+                else -> theme.error
+            }
+            primitives.fillPaint.color = dotColor
+            canvas.drawCircle(pad + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
 
-        // Clean production status bar: compact clock, short host status, phone battery (tap for Diagnostics).
-        statusClockDate.time = System.currentTimeMillis()
-        val rightText = buildString {
-            if (s != null && s.host.hostName != "—") {
-                val shortHost = s.host.hostName.replace("’s ", " ").take(14)
-                append(shortHost)
-                append("  •  ")
-            }
-            if (s != null && s.battery.percent >= 0) {
-                append("${s.battery.percent}%")
-                append("  •  ")
-            }
-            append(statusClockFmt.format(statusClockDate))
+            val titleText = page.title.uppercase(Locale.US)
+            typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, theme.textPrimary)
+            canvas.drawText(titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
         }
-        typography.configure(primitives.textPaint, theme.monoFamily, false, 9.0f, theme.textMuted, Paint.Align.RIGHT)
-        canvas.drawText(rightText, rect.right - pad, typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
+
+        if (!hideRightForToast) {
+            // Clean production status bar: compact clock, short host status, phone battery (tap for Diagnostics).
+            statusClockDate.time = System.currentTimeMillis()
+            val rightText = buildString {
+                if (s != null && s.host.hostName != "—") {
+                    val shortHost = s.host.hostName.replace("’s ", " ").take(14)
+                    append(shortHost)
+                    append("  •  ")
+                }
+                if (s != null && s.battery.percent >= 0) {
+                    append("${s.battery.percent}%")
+                    append("  •  ")
+                }
+                append(statusClockFmt.format(statusClockDate))
+            }
+            typography.configure(primitives.textPaint, theme.monoFamily, false, 9.0f, theme.textMuted, Paint.Align.RIGHT)
+            canvas.drawText(rightText, rect.right - pad, typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
+        }
 
         // Tap target covering the right half of the status bar to open Diagnostics cleanly.
         statusDiagRect.set(rect.width() * 0.55f, rect.top, rect.right, rect.bottom + renderCtx.dp(6f))
@@ -428,10 +436,11 @@ class DashboardView(
         }
     }
 
-    // Renders temporary notifications neatly centered inside the status bar so they NEVER obscure widgets or knobs.
+    // Renders temporary notifications neatly inside the status bar so they NEVER obscure widgets, knobs, or portrait host text.
     private fun drawToast(canvas: Canvas, msg: String, color: Int, theme: ThemeTokens, centerY: Float) {
         typography.configure(primitives.textPaint, theme.monoFamily, true, 8.6f, 0xFF0A0D12.toInt(), Paint.Align.CENTER)
-        val clipped = typography.fit(msg, primitives.textPaint, width * 0.42f)
+        val maxTextW = if (width < height) width - renderCtx.dp(40f) else width * 0.42f
+        val clipped = typography.fit(msg, primitives.textPaint, maxTextW)
         val tw = primitives.textPaint.measureText(clipped) + renderCtx.dp(16f)
         val th = renderCtx.dp(17f)
         toastRect.set(width / 2f - tw / 2f, centerY - th / 2f, width / 2f + tw / 2f, centerY + th / 2f)

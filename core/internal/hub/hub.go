@@ -2,9 +2,11 @@ package hub
 
 import (
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"sort"
@@ -14,15 +16,17 @@ import (
 
 	"dockpanel/core/internal/actions"
 	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/assets"
 	"dockpanel/core/internal/control"
 	"dockpanel/core/internal/dashboard"
 	"dockpanel/core/internal/metrics"
+	"dockpanel/core/internal/profiles"
 	"dockpanel/core/internal/protocol"
 	"dockpanel/core/internal/ws"
 )
 
 const (
-	CoreVersion         = "0.4.0"
+	CoreVersion         = "0.5.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -201,6 +205,8 @@ type Hub struct {
 	lastConfigAck *protocol.ConfigAckPayload
 	metricsEng    *metrics.Engine
 	actionsEng    *actions.Engine
+	profilesStore *profiles.Store
+	assetsMgr     *assets.Manager
 	tpEvents      atomic.Int64
 	tpLastProcUs  atomic.Int64
 	tpPermErrors  atomic.Int64
@@ -217,14 +223,16 @@ func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
 	}
 	host := metrics.CollectStatic()
 	h := &Hub{
-		wsPort:      wsPort,
-		apiPort:     apiPort,
-		startedAt:   time.Now(),
-		host:        host,
-		adbMgr:      adbMgr,
-		dashCfg:     cfg,
-		dashCfgPath: cfgPath,
-		events:      make([]EventEntry, 0, MaxEventLogEntries),
+		wsPort:        wsPort,
+		apiPort:       apiPort,
+		startedAt:     time.Now(),
+		host:          host,
+		adbMgr:        adbMgr,
+		dashCfg:       cfg,
+		dashCfgPath:   cfgPath,
+		profilesStore: profiles.NewStore(profiles.DefaultPath()),
+		assetsMgr:     assets.NewManager(assets.DefaultDir()),
+		events:        make([]EventEntry, 0, MaxEventLogEntries),
 	}
 	h.actionsEng = actions.NewEngine(
 		func(pageID string) {
@@ -1145,6 +1153,263 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		}
 		control.OpenAccessibilitySettings()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accessibilityOk": control.IsAccessibilityTrusted()})
+	})
+
+	mux.HandleFunc("/api/actions/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id required"})
+			return
+		}
+		if err := h.actionsEng.DeleteAction(body.ID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/macros", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, map[string]any{"macros": h.actionsEng.ListMacros()})
+		case http.MethodPost:
+			var def actions.MacroDef
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&def); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			if err := h.actionsEng.UpsertMacro(def); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "macros": h.actionsEng.ListMacros()})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET/POST required"})
+		}
+	})
+
+	mux.HandleFunc("/api/macros/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id required"})
+			return
+		}
+		if err := h.actionsEng.DeleteMacro(body.ID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/profiles", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			activeID, list := h.profilesStore.List()
+			writeJSON(w, http.StatusOK, map[string]any{"activeId": activeID, "profiles": list})
+		case http.MethodPost:
+			var p profiles.Profile
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, protocol.MaxJSONFrameSize)).Decode(&p); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			saved, err := h.profilesStore.Upsert(p)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			activeID, list := h.profilesStore.List()
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": saved, "activeId": activeID, "profiles": list})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET/POST required"})
+		}
+	})
+
+	mux.HandleFunc("/api/profiles/activate", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id required"})
+			return
+		}
+		p, err := h.profilesStore.SetActive(body.ID)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		cfg := p.Config
+		cfg.Revision = h.getDashConfig().Revision + 1
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "activeId": p.ID, "dashboard": h.getDashConfig()})
+	})
+
+	mux.HandleFunc("/api/profiles/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id required"})
+			return
+		}
+		if err := h.profilesStore.Delete(body.ID); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		activeID, list := h.profilesStore.List()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "activeId": activeID, "profiles": list})
+	})
+
+	mux.HandleFunc("/api/profiles/export", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "id required"})
+			return
+		}
+		pkg, err := h.profilesStore.Export(body.ID)
+		if err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, pkg)
+	})
+
+	mux.HandleFunc("/api/profiles/import", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var pkg profiles.ExportPackage
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, protocol.MaxJSONFrameSize)).Decode(&pkg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		p, err := h.profilesStore.Import(pkg)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		activeID, list := h.profilesStore.List()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "profile": p, "activeId": activeID, "profiles": list})
+	})
+
+	mux.HandleFunc("/api/assets", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET required"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"assets": h.assetsMgr.List()})
+	})
+
+	mux.HandleFunc("/api/assets/import", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var name string
+		var rawBytes []byte
+		ct := r.Header.Get("Content-Type")
+		if len(ct) >= 16 && ct[:16] == "application/json" {
+			var body struct {
+				Name       string `json:"name"`
+				DataBase64 string `json:"dataBase64"`
+			}
+			// Allow base64 overhead (~33%) above MaxAssetBytes.
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, int64(assets.MaxAssetBytes)*2)).Decode(&body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			b, err := base64.StdEncoding.DecodeString(body.DataBase64)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "invalid base64 payload"})
+				return
+			}
+			name = body.Name
+			rawBytes = b
+		} else {
+			name = r.Header.Get("X-Asset-Name")
+			if name == "" {
+				name = "asset.bin"
+			}
+			b, err := io.ReadAll(http.MaxBytesReader(w, r.Body, assets.MaxAssetBytes+1))
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			rawBytes = b
+		}
+		asset, deduped, err := h.assetsMgr.Import(name, rawBytes)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "asset": asset, "deduped": deduped})
+	})
+
+	mux.HandleFunc("/api/device/screenshot", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET required"})
+			return
+		}
+		if h.adbMgr == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "ADB manager disabled"})
+			return
+		}
+		png, err := h.adbMgr.CaptureScreenshot()
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.logEvent("sys", "adb_screenshot", fmt.Sprintf("On-demand screenshot captured (%d KB)", len(png)/1024))
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(png)
+	})
+
+	mux.HandleFunc("/api/adb/restart-app", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		if h.adbMgr == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "ADB manager disabled"})
+			return
+		}
+		if err := h.adbMgr.RestartApp(); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.logEvent("sys", "adb_restart", "Restarted "+adb.DefaultPackage)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
 
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {

@@ -289,6 +289,42 @@ func (e *Engine) DeleteAction(id string) error {
 	return e.saveLocked()
 }
 
+func (e *Engine) UpsertMacro(def MacroDef) error {
+	if def.ID == "" || def.Name == "" {
+		return errors.New("macro id and name are required")
+	}
+	if !strings.HasPrefix(def.ID, "macro.") {
+		def.ID = "macro." + def.ID
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	found := false
+	for i := range e.macros {
+		if e.macros[i].ID == def.ID {
+			e.macros[i] = def
+			found = true
+			break
+		}
+	}
+	if !found {
+		e.macros = append(e.macros, def)
+	}
+	return e.saveLocked()
+}
+
+func (e *Engine) DeleteMacro(id string) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	out := e.macros[:0]
+	for _, m := range e.macros {
+		if m.ID != id {
+			out = append(out, m)
+		}
+	}
+	e.macros = out
+	return e.saveLocked()
+}
+
 func (e *Engine) Execute(reqID, actionID string, params map[string]string) Result {
 	start := time.Now()
 	if strings.HasPrefix(actionID, "macro.") {

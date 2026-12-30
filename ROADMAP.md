@@ -2,12 +2,12 @@
 
 | Session | Focus | Exit Gate |
 |---|---|---|
-| **1** | Hardware validation, monorepo, protocol v1, Go Core, minimal API 23 APK, native macOS Studio shell, live USB ping/RTT | **Current session** — Wait for user approval |
-| 2 | Native Canvas layout engine, typography, widgets, landscape/portrait split layouts, swipe nav, theme tokens, config sync | Working multi-page dashboard |
-| 3 | Real Mac metrics engine (CPU/per-core/P+E, RAM, swap, storage, net, GPU/thermal investigation, processes) | Live monitoring pages on Vivo |
-| 4 | Action engine, knobs/sliders, macros, lock/sleep, media basics, low-latency touchpad, haptics | Usable Mac control deck |
-| 5 | DockPanel Studio full native editor (drag-drop, resize, inspector, undo/redo, live preview, Device Manager) | Full desktop customization app |
-| 6 | All 7 premium themes + Theme Studio + overrides + asset sync | Verified Android screenshots of all 7 themes |
+| **1** | Hardware validation, monorepo, protocol v1, Go Core, minimal API 23 APK, native macOS Studio shell, live USB ping/RTT | Complete (`ff55f0c`) |
+| **2** | Native Canvas layout engine, typography, widgets, landscape/portrait split layouts, swipe nav, theme tokens, config sync | Complete (`3b7685d`) |
+| **3** | Real Mac metrics engine (CPU/per-core/P+E, RAM, swap, storage, net, GPU/thermal investigation, processes) | Complete (`cf73d66`) |
+| **4** | Action engine, knobs/sliders, macros, lock/sleep, media basics, low-latency touchpad, haptics | Complete (`603a00d`) |
+| **5** | DockPanel Studio full native editor (drag-drop, resize, inspector, undo/redo, live preview, Device Manager, profiles, assets, token auth) | **Current session** — Wait for user approval |
+| 6 | All 7 premium themes + Theme Studio + overrides + asset sync | Next |
 | 7 | Screensaver engine + 16 mandatory animated screensavers + idle/thermal management + Screensaver Studio | Benchmarked ambient display |
 | 8 | Productivity (clocks, Pomodoro, notes, reminders, weather), media integrations, notifications, automation engine | Integrated daily driver |
 | 9 | Widget SDK (manifests, declarative primitives, sandboxed Lua runtime, examples) | Working custom widget pipeline |
