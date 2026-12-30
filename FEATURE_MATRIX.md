@@ -15,9 +15,14 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Transport | Optional encrypted Wi-Fi fallback | Not started | 10 | Planned |
 | Android | Minimal API 23 APK (Views + Custom Canvas) | Tested on actual device | 1 | 950 KB, v1+v2 signed, 445 ms cold start, 43.2 MB total PSS |
 | Android | Runtime EGL / OpenGL ES capability probe | Tested on actual device | 1 | Reports `Mali-T860` / `OpenGL ES 3.1 v1.r7p0-02rel0` |
-| Android | Landscape layout (Session 1 view) | Tested on actual device | 1 | Screenshot inspected: `vivo-landscape.png` |
-| Android | Portrait layout (Session 1 view) | Implemented | 1 | Not visually verified yet (Funtouch locked sensor rot=1) |
-| Android | Dashboard layout engine & multi-page nav | Not started | 2 | Planned |
+| Android | Landscape layout (Session 2 modular grid) | Tested on actual device | 2 | 12×6 grid, 640×360 dp, 10+ screenshots verified |
+| Android | Portrait layout (Session 2 separate 6×10 grid) | Tested on actual device | 2 | True 720×1280 portrait verified (`10-portrait-system.png`) |
+| Android | Modular rendering engine & widget lifecycle | Tested on actual device | 2 | `theme/`, `layout/`, `render/`, `widgets/`, `ui/` |
+| Android | Swipe navigation & gesture arbitration | Tested on actual device | 2 | Slider (`83%`) & knob (`100%`) drag cleanly without swiping |
+| Android | Two distinct themes (`Expressive Dark`, `Monochrome`) | Tested on actual device | 2 | Global → Page → Widget override inheritance |
+| Android | Live config sync, validation, atomic save & rollback | Tested on actual device | 2 | Invalid `schemaVersion: 99` rejected (`rolledBack: true`) |
+| Android | Animation scheduler (30 FPS cap, reduced motion) | Tested on actual device | 2 | Clip+translate, 0 slow frames, idle-free |
+| Studio | Live Dashboard Config controls (Session 2) | Implemented | 2 | Theme, page, orientation, toggles, rollback test, `config_ack` |
 | Metrics | Real CPU, per-core, RAM, storage, net, GPU, thermals | Not started | 3 | Session 1 sends static host info only |
 | Control | Action registry, knobs, sliders, macros | Not started | 4 | Session 1 has `ping_mac`/`echo` test stub |
 | Touchpad | Multi-touch low-latency touchpad | Not started | 4 | Planned |

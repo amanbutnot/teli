@@ -80,7 +80,13 @@ Every JSON message shares a flat, low-overhead envelope:
 - **`ack` (Bidirectional):** `{ "ok": true, "message": "" }`
 - **`error` (Bidirectional):** `{ "code": "UNSUPPORTED_VERSION", "message": "...", "fatal": false }`
 
-## Planned Message Types (Sessions 2–11)
+## Session 2 Message Types (Implemented)
+- **`config_sync` (Mac → Android):** Full validated `DashboardConfig` JSON (`schemaVersion: 1`, `revision`, `activeThemeId`, `activePageId`, `orientationMode`, `nav`, `perf`, `pages` with separate `landscape`/`portrait` grids).
+- **`config_ack` (Android → Mac):** `{ "revision": 2, "ok": true, "applied": true, "rolledBack": false, "applyMs": 11, "error": "" }`. Malformed/out-of-bounds/colliding/unknown-version configs return `ok: false, rolledBack: true` while preserving last-known-good state.
+- **`theme_update` (Mac → Android):** `{ "themeId": "monochrome" }`
+- **`navigate` (Mac → Android):** `{ "pageId": "controls" }`
+
+## Planned Message Types (Sessions 3–11)
 - `metrics_subscribe` / `metrics_frame` / `metrics_delta`
 - `config_sync` / `config_ack`
 - `theme_update` / `screensaver_cmd`

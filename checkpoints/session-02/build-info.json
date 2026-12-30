@@ -1,0 +1,18 @@
+{
+  "session": "02",
+  "date": "2026-12-30",
+  "parentCommit": "ff55f0c",
+  "apkSizeBytes": 1086381,
+  "coldStartMs": 542,
+  "coldStartInitialMs": 496,
+  "androidTotalPssBeforeKb": 34429,
+  "androidTotalPssAfter16TransitionsKb": 41369,
+  "androidGlMtrackAfter16TransitionsKb": 16772,
+  "androidJavaHeapBeforeKb": 2176,
+  "androidJavaHeapAfterKb": 4796,
+  "slowFramesAfterOptimization": 0,
+  "coreVersion": "0.2.0",
+  "coreRssKb": 16832,
+  "signatureV1": true,
+  "signatureV2": true
+}

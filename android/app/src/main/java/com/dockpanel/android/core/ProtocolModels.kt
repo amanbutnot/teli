@@ -16,6 +16,10 @@ object Protocol {
     const val TYPE_ACTION_RESULT = "action_result"
     const val TYPE_ACK = "ack"
     const val TYPE_ERROR = "error"
+    const val TYPE_CONFIG_SYNC = "config_sync"
+    const val TYPE_CONFIG_ACK = "config_ack"
+    const val TYPE_THEME_UPDATE = "theme_update"
+    const val TYPE_NAVIGATE = "navigate"
 
     fun encode(type: String, id: String, replyTo: String = "", payload: JSONObject? = null): String {
         val env = JSONObject()

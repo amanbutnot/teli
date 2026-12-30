@@ -90,6 +90,34 @@ final class CoreClient: ObservableObject {
         await postAction(path: "api/adb/launch", body: nil, successMessage: "Launched DockPanel on Vivo")
     }
 
+    func setTheme(_ themeId: String) async {
+        let payload = try? JSONSerialization.data(withJSONObject: ["themeId": themeId])
+        await postAction(path: "api/theme", body: payload, successMessage: "Synced theme: \(themeId)")
+    }
+
+    func setPage(_ pageId: String) async {
+        let payload = try? JSONSerialization.data(withJSONObject: ["pageId": pageId])
+        await postAction(path: "api/page", body: payload, successMessage: "Switched page: \(pageId)")
+    }
+
+    func setOrientation(_ mode: String) async {
+        let payload = try? JSONSerialization.data(withJSONObject: ["mode": mode])
+        await postAction(path: "api/orientation", body: payload, successMessage: "Orientation mode: \(mode)")
+    }
+
+    func setOption(_ dict: [String: Bool], label: String) async {
+        let payload = try? JSONSerialization.data(withJSONObject: dict)
+        await postAction(path: "api/options", body: payload, successMessage: "Updated \(label)")
+    }
+
+    func resetConfig() async {
+        await postAction(path: "api/config/reset", body: nil, successMessage: "Reset config to default")
+    }
+
+    func sendInvalidConfigTest() async {
+        await postAction(path: "api/config/send-invalid", body: nil, successMessage: "Sent invalid config to test rollback")
+    }
+
     func shutdownCore() async {
         await postAction(path: "api/shutdown", body: nil, successMessage: "Requested DockPanel Core shutdown")
         attemptedAutoStart = true

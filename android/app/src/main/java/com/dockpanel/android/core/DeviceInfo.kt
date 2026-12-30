@@ -43,7 +43,7 @@ data class BatterySnapshot(
 )
 
 object DeviceInfo {
-    const val APP_VERSION = "0.1.0"
+    const val APP_VERSION = "0.2.0"
 
     fun readHardwareProfile(context: Context): HardwareProfile {
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager

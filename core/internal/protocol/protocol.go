@@ -22,6 +22,10 @@ const (
 	TypeActionResult = "action_result"
 	TypeAck          = "ack"
 	TypeError        = "error"
+	TypeConfigSync   = "config_sync"
+	TypeConfigAck    = "config_ack"
+	TypeThemeUpdate  = "theme_update"
+	TypeNavigate     = "navigate"
 )
 
 // Envelope is the flat v1 message envelope.
@@ -131,6 +135,23 @@ type ErrorPayload struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Fatal   bool   `json:"fatal"`
+}
+
+type ConfigAckPayload struct {
+	Revision int    `json:"revision"`
+	OK       bool   `json:"ok"`
+	Error    string `json:"error,omitempty"`
+	Applied  bool   `json:"applied"`
+	RollBack bool   `json:"rolledBack"`
+	ApplyMs  int64  `json:"applyMs"`
+}
+
+type ThemeUpdatePayload struct {
+	ThemeID string `json:"themeId"`
+}
+
+type NavigatePayload struct {
+	PageID string `json:"pageId"`
 }
 
 // Encode constructs and marshals a protocol v1 envelope.

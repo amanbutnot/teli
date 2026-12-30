@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "monochrome",
+  "name": "Monochrome",
+  "style": "monochrome",
+  "colors": {
+    "background": "#000000",
+    "surface": "#0B0B0D",
+    "surfaceElevated": "#141417",
+    "surfaceAccent": "#120909",
+    "textPrimary": "#F5F5F7",
+    "textSecondary": "#A1A1AA",
+    "textMuted": "#63636B",
+    "accent": "#FF3B30",
+    "accentSecondary": "#E4E4E7",
+    "success": "#F5F5F7",
+    "warning": "#FF9F0A",
+    "error": "#FF3B30",
+    "border": "#27272B",
+    "navBackground": "#050506",
+    "navActive": "#FF3B30",
+    "navInactive": "#63636B"
+  },
+  "geometry": {
+    "cardCornerRadiusDp": 6,
+    "buttonCornerRadiusDp": 4,
+    "borderWidthDp": 1,
+    "outerPaddingDp": 10,
+    "widgetSpacingDp": 6,
+    "widgetPaddingDp": 10,
+    "showCardBorders": true,
+    "useTonalSurfaces": false,
+    "dotGridOverlay": true,
+    "graphStyle": "sharp_step",
+    "buttonStyle": "rect_hairline",
+    "navStyle": "underline_tabs",
+    "fontFamily": "monospace",
+    "monoFamily": "monospace",
+    "animationDurationMs": 140
+  }
+}

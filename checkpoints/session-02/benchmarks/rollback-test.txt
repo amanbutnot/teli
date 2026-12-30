@@ -1,0 +1,1 @@
+INVALID_CONFIG_ACK: {'revision': 99999, 'ok': False, 'error': 'Unsupported schemaVersion: 99', 'applied': False, 'rolledBack': True, 'applyMs': 0}

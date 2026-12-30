@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SidebarSection: String, CaseIterable, Identifiable {
     case overview = "Connection"
+    case config = "Dashboard Config"
     case device = "Device Diagnostics"
     case logs = "Protocol Log"
 
@@ -10,6 +11,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "cable.connector"
+        case .config: return "slider.horizontal.3"
         case .device: return "iphone.gen1"
         case .logs: return "list.bullet.rectangle"
         }
@@ -48,6 +50,8 @@ struct ContentView: View {
                 switch selection {
                 case .overview:
                     overviewView
+                case .config:
+                    configView
                 case .device:
                     deviceDiagnosticsView
                 case .logs:
@@ -238,6 +242,110 @@ struct ContentView: View {
         }
     }
 
+    private var configView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Live Dashboard Configuration")
+                    .font(.title2.bold())
+                Text("Session 2 foundation controls — full drag-and-drop Studio editor arrives in Session 5.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                if let dash = client.snapshot?.dashboard {
+                    GroupBox("Theme (Live Sync)") {
+                        HStack(spacing: 12) {
+                            selectableButton("Expressive Dark", active: dash.activeThemeId == "expressive_dark") {
+                                Task { await client.setTheme("expressive_dark") }
+                            }
+                            selectableButton("Monochrome", active: dash.activeThemeId == "monochrome") {
+                                Task { await client.setTheme("monochrome") }
+                            }
+                            Spacer()
+                            Text("rev \(dash.revision)")
+                                .font(.caption.monospaced())
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(8)
+                    }
+
+                    GroupBox("Active Page") {
+                        HStack(spacing: 8) {
+                            ForEach(["system", "controls", "media", "focus", "touchpad", "diagnostics"], id: \.self) { pid in
+                                selectableButton(pid.capitalized, active: dash.activePageId == pid) {
+                                    Task { await client.setPage(pid) }
+                                }
+                            }
+                        }
+                        .padding(8)
+                    }
+
+                    GroupBox("Orientation Mode") {
+                        HStack(spacing: 10) {
+                            ForEach(["auto", "landscape", "portrait"], id: \.self) { mode in
+                                selectableButton(mode.capitalized, active: dash.orientationMode == mode) {
+                                    Task { await client.setOrientation(mode) }
+                                }
+                            }
+                            Spacer()
+                            Text("Separate saved layouts per orientation")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(8)
+                    }
+
+                    GroupBox("Behavior & Dev Options") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            HStack(spacing: 12) {
+                                Button(dash.hapticsEnabled ? "Haptics: ON" : "Haptics: OFF") {
+                                    Task { await client.setOption(["hapticsEnabled": !dash.hapticsEnabled], label: "haptics") }
+                                }
+                                Button(dash.reducedMotion ? "Calm Motion: ON" : "Calm Motion: OFF") {
+                                    Task { await client.setOption(["reducedMotion": !dash.reducedMotion], label: "reducedMotion") }
+                                }
+                                Button(dash.previewSampleData ? "Dev Preview Data: ON" : "Dev Preview Data: OFF") {
+                                    Task { await client.setOption(["previewSampleData": !dash.previewSampleData], label: "previewSampleData") }
+                                }
+                                Button(dash.nav.compact ? "Compact Nav: ON" : "Compact Nav: OFF") {
+                                    Task { await client.setOption(["compactNav": !dash.nav.compact], label: "compactNav") }
+                                }
+                                Button(dash.perf.showDebugOverlay ? "Perf Overlay: ON" : "Perf Overlay: OFF") {
+                                    Task { await client.setOption(["showDebugOverlay": !dash.perf.showDebugOverlay], label: "showDebugOverlay") }
+                                }
+                            }
+                            HStack(spacing: 10) {
+                                Button("Test Invalid Config (Rollback)") {
+                                    Task { await client.sendInvalidConfigTest() }
+                                }
+                                .disabled(!(client.snapshot?.connected ?? false))
+
+                                Button("Reset Default Config") {
+                                    Task { await client.resetConfig() }
+                                }
+                            }
+                        }
+                        .padding(8)
+                    }
+
+                    if let ack = client.snapshot?.lastConfigAck {
+                        GroupBox("Last Config Acknowledgment") {
+                            VStack(alignment: .leading, spacing: 4) {
+                                LabeledContent("Revision", value: "\(ack.revision)")
+                                LabeledContent("Status", value: ack.ok ? "Applied (\(ack.applyMs) ms)" : "Rejected — Rolled Back")
+                                if let err = ack.error, !err.isEmpty {
+                                    Text(err).font(.caption.monospaced()).foregroundStyle(.orange)
+                                }
+                            }
+                            .padding(8)
+                        }
+                    }
+                } else {
+                    ContentUnavailableView("Core Offline", systemImage: "slider.horizontal.3", description: Text("Start DockPanel Core to manage live configuration."))
+                }
+            }
+        }
+    }
+
     private var deviceDiagnosticsView: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
@@ -333,6 +441,15 @@ struct ContentView: View {
         case "in": return .blue
         case "out": return .green
         default: return .orange
+        }
+    }
+
+    @ViewBuilder
+    private func selectableButton(_ title: String, active: Bool, action: @escaping () -> Void) -> some View {
+        if active {
+            Button(title, action: action).buttonStyle(.borderedProminent)
+        } else {
+            Button(title, action: action).buttonStyle(.bordered)
         }
     }
 

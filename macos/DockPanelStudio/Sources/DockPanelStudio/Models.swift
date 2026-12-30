@@ -15,7 +15,44 @@ struct CoreSnapshot: Codable, Sendable {
     let rtt: RTTStats
     let droppedTelemetry: Int64
     let dedupedActions: Int64
+    let dashboard: DashboardConfigSummary?
+    let lastConfigAck: ConfigAckPayload?
     let events: [EventEntry]
+}
+
+struct DashboardConfigSummary: Codable, Sendable {
+    let schemaVersion: Int
+    let revision: Int
+    let profileName: String
+    let activeThemeId: String
+    let activePageId: String
+    let orientationMode: String
+    let reducedMotion: Bool
+    let hapticsEnabled: Bool
+    let previewSampleData: Bool
+    let nav: DashboardNavSummary
+    let perf: DashboardPerfSummary
+}
+
+struct DashboardNavSummary: Codable, Sendable {
+    let showLabels: Bool
+    let showIndicators: Bool
+    let compact: Bool
+}
+
+struct DashboardPerfSummary: Codable, Sendable {
+    let profile: String
+    let targetAnimFps: Int
+    let showDebugOverlay: Bool
+}
+
+struct ConfigAckPayload: Codable, Sendable {
+    let revision: Int
+    let ok: Bool
+    let error: String?
+    let applied: Bool
+    let rolledBack: Bool
+    let applyMs: Int64
 }
 
 struct HostInfo: Codable, Sendable {

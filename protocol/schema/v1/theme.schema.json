@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dockpanel.local/protocol/schema/v1/theme.schema.json",
+  "title": "DockPanel Theme Schema v1",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "style", "colors", "geometry"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "minLength": 1 },
+    "name": { "type": "string", "minLength": 1 },
+    "style": { "type": "string", "enum": ["expressive", "monochrome", "glass", "brutalist", "terminal", "cyberpunk"] },
+    "colors": {
+      "type": "object",
+      "required": ["background", "surface", "surfaceElevated", "textPrimary", "textSecondary", "accent", "success", "warning", "error"],
+      "properties": {
+        "background": { "type": "string" },
+        "surface": { "type": "string" },
+        "surfaceElevated": { "type": "string" },
+        "surfaceAccent": { "type": "string" },
+        "textPrimary": { "type": "string" },
+        "textSecondary": { "type": "string" },
+        "textMuted": { "type": "string" },
+        "accent": { "type": "string" },
+        "accentSecondary": { "type": "string" },
+        "success": { "type": "string" },
+        "warning": { "type": "string" },
+        "error": { "type": "string" },
+        "border": { "type": "string" },
+        "navBackground": { "type": "string" },
+        "navActive": { "type": "string" },
+        "navInactive": { "type": "string" }
+      }
+    },
+    "geometry": {
+      "type": "object",
+      "properties": {
+        "cardCornerRadiusDp": { "type": "number", "minimum": 0, "maximum": 32 },
+        "buttonCornerRadiusDp": { "type": "number", "minimum": 0, "maximum": 32 },
+        "borderWidthDp": { "type": "number", "minimum": 0, "maximum": 6 },
+        "outerPaddingDp": { "type": "number", "minimum": 0, "maximum": 24 },
+        "widgetSpacingDp": { "type": "number", "minimum": 0, "maximum": 24 },
+        "widgetPaddingDp": { "type": "number", "minimum": 4, "maximum": 24 },
+        "showCardBorders": { "type": "boolean" },
+        "useTonalSurfaces": { "type": "boolean" },
+        "dotGridOverlay": { "type": "boolean" },
+        "graphStyle": { "type": "string", "enum": ["smooth_fill", "sharp_step"] },
+        "buttonStyle": { "type": "string", "enum": ["pill", "rect_hairline"] },
+        "navStyle": { "type": "string", "enum": ["pill_bar", "underline_tabs"] },
+        "fontFamily": { "type": "string" },
+        "monoFamily": { "type": "string" },
+        "animationDurationMs": { "type": "integer", "minimum": 0, "maximum": 1000 }
+      }
+    }
+  }
+}

@@ -24,7 +24,10 @@ type HostInfo struct {
 // CollectStatic gathers real macOS host details once at startup.
 // No repeated shell spawning happens during steady-state operation.
 func CollectStatic() HostInfo {
-	hostName, _ := os.Hostname()
+	hostName := readFriendlyComputerName()
+	if hostName == "" {
+		hostName, _ = os.Hostname()
+	}
 	info := HostInfo{
 		HostName: hostName,
 		Arch:     runtime.GOARCH,
@@ -94,6 +97,18 @@ func readMacOSVersion() string {
 		return ""
 	}
 	return strings.TrimSpace(string(nameOut)) + " " + strings.TrimSpace(string(verOut))
+}
+
+func readFriendlyComputerName() string {
+	for _, key := range []string{"ComputerName", "LocalHostName"} {
+		out, err := exec.Command("/usr/sbin/scutil", "--get", key).Output()
+		if err == nil {
+			if s := strings.TrimSpace(string(out)); s != "" {
+				return s
+			}
+		}
+	}
+	return ""
 }
 
 func readBootTimeUnix() int64 {

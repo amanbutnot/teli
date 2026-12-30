@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "id": "expressive_dark",
+  "name": "Expressive Dark",
+  "style": "expressive",
+  "colors": {
+    "background": "#101318",
+    "surface": "#1B2029",
+    "surfaceElevated": "#242B37",
+    "surfaceAccent": "#1F2E3D",
+    "textPrimary": "#F3F6FA",
+    "textSecondary": "#B8C4D4",
+    "textMuted": "#7D8A9E",
+    "accent": "#7CC4FA",
+    "accentSecondary": "#C4B5FD",
+    "success": "#7FE2B9",
+    "warning": "#F7C57C",
+    "error": "#F28B82",
+    "border": "#2E3746",
+    "navBackground": "#161A22",
+    "navActive": "#243547",
+    "navInactive": "#7D8A9E"
+  },
+  "geometry": {
+    "cardCornerRadiusDp": 18,
+    "buttonCornerRadiusDp": 16,
+    "borderWidthDp": 0,
+    "outerPaddingDp": 10,
+    "widgetSpacingDp": 7,
+    "widgetPaddingDp": 11,
+    "showCardBorders": false,
+    "useTonalSurfaces": true,
+    "dotGridOverlay": false,
+    "graphStyle": "smooth_fill",
+    "buttonStyle": "pill",
+    "navStyle": "pill_bar",
+    "fontFamily": "sans-serif",
+    "monoFamily": "monospace",
+    "animationDurationMs": 220
+  }
+}

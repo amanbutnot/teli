@@ -12,13 +12,14 @@ import (
 	"time"
 
 	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/dashboard"
 	"dockpanel/core/internal/metrics"
 	"dockpanel/core/internal/protocol"
 	"dockpanel/core/internal/ws"
 )
 
 const (
-	CoreVersion         = "0.1.0"
+	CoreVersion         = "0.2.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -53,21 +54,23 @@ type ClientSnapshot struct {
 }
 
 type Snapshot struct {
-	CoreVersion      string            `json:"coreVersion"`
-	ProtocolVersion  int               `json:"protocolVersion"`
-	WSPort           int               `json:"wsPort"`
-	APIPort          int               `json:"apiPort"`
-	StartedAt        int64             `json:"startedAt"`
-	UptimeSec        int64             `json:"uptimeSec"`
-	Host             metrics.HostInfo  `json:"host"`
-	ADB              adb.Status        `json:"adb"`
-	Connected        bool              `json:"connected"`
-	ConnectedClients int               `json:"connectedClients"`
-	Client           *ClientSnapshot   `json:"client,omitempty"`
-	RTT              RTTStats          `json:"rtt"`
-	DroppedTelemetry int64             `json:"droppedTelemetry"`
-	DedupedActions   int64             `json:"dedupedActions"`
-	Events           []EventEntry      `json:"events"`
+	CoreVersion      string                     `json:"coreVersion"`
+	ProtocolVersion  int                        `json:"protocolVersion"`
+	WSPort           int                        `json:"wsPort"`
+	APIPort          int                        `json:"apiPort"`
+	StartedAt        int64                      `json:"startedAt"`
+	UptimeSec        int64                      `json:"uptimeSec"`
+	Host             metrics.HostInfo           `json:"host"`
+	ADB              adb.Status                 `json:"adb"`
+	Connected        bool                       `json:"connected"`
+	ConnectedClients int                        `json:"connectedClients"`
+	Client           *ClientSnapshot            `json:"client,omitempty"`
+	RTT              RTTStats                   `json:"rtt"`
+	DroppedTelemetry int64                      `json:"droppedTelemetry"`
+	DedupedActions   int64                      `json:"dedupedActions"`
+	Dashboard        dashboard.Config           `json:"dashboard"`
+	LastConfigAck    *protocol.ConfigAckPayload `json:"lastConfigAck,omitempty"`
+	Events           []EventEntry               `json:"events"`
 }
 
 type clientConn struct {
@@ -177,19 +180,29 @@ type Hub struct {
 	lastRttMs     float64
 	droppedTotal  int64
 	dedupedTotal  int64
+	dashCfg       dashboard.Config
+	dashCfgPath   string
+	lastConfigAck *protocol.ConfigAckPayload
 	seq           atomic.Int64
 	reqSeq        atomic.Int64
 	onShutdownReq func()
 }
 
 func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
+	cfgPath := dashboard.DefaultPath()
+	cfg, err := dashboard.Load(cfgPath)
+	if err != nil {
+		log.Printf("dashboard config load warning: %v", err)
+	}
 	return &Hub{
-		wsPort:    wsPort,
-		apiPort:   apiPort,
-		startedAt: time.Now(),
-		host:      metrics.CollectStatic(),
-		adbMgr:    adbMgr,
-		events:    make([]EventEntry, 0, MaxEventLogEntries),
+		wsPort:      wsPort,
+		apiPort:     apiPort,
+		startedAt:   time.Now(),
+		host:        metrics.CollectStatic(),
+		adbMgr:      adbMgr,
+		dashCfg:     cfg,
+		dashCfgPath: cfgPath,
+		events:      make([]EventEntry, 0, MaxEventLogEntries),
 	}
 }
 
@@ -348,6 +361,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	go h.writeLoop(client)
 	go h.heartbeatLoop(client)
 	h.sendHostStatus(client, "Connected to "+h.host.HostName)
+	h.sendCurrentConfig(client)
 	h.readLoop(client)
 
 	// Cleanup
@@ -504,6 +518,17 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 		}
 		h.logEvent("in", "action", fmt.Sprintf("%s -> %v (%s)", act.ActionID, ok, msg))
 
+	case protocol.TypeConfigAck:
+		ack, err := protocol.DecodePayload[protocol.ConfigAckPayload](env)
+		if err != nil {
+			return
+		}
+		h.mu.Lock()
+		cp := ack
+		h.lastConfigAck = &cp
+		h.mu.Unlock()
+		h.logEvent("in", "config_ack", fmt.Sprintf("rev=%d ok=%v rolledBack=%v apply=%dms %s", ack.Revision, ack.OK, ack.RollBack, ack.ApplyMs, ack.Error))
+
 	case protocol.TypeAck:
 		// Recorded quietly.
 
@@ -613,6 +638,8 @@ func (h *Hub) GetSnapshot() Snapshot {
 		RTT:              rtt,
 		DroppedTelemetry: dropped,
 		DedupedActions:   deduped,
+		Dashboard:        h.getDashConfig(),
+		LastConfigAck:    h.getLastConfigAck(),
 		Events:           events,
 	}
 
@@ -718,6 +745,181 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
 
+	mux.HandleFunc("/api/config", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, h.getDashConfig())
+		case http.MethodPost:
+			var cfg dashboard.Config
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, protocol.MaxJSONFrameSize)).Decode(&cfg); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			if err := h.applyAndSyncConfig(cfg); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dashboard": h.getDashConfig()})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET or POST required"})
+		}
+	})
+
+	mux.HandleFunc("/api/config/reset", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		cfg := dashboard.Default()
+		cfg.Revision = h.getDashConfig().Revision + 1
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dashboard": h.getDashConfig()})
+	})
+
+	mux.HandleFunc("/api/config/send-invalid", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "No Android device connected"})
+			return
+		}
+		bad := map[string]any{
+			"schemaVersion": 99,
+			"revision":      99999,
+			"profileName":   "Broken Test",
+			"activeThemeId": "missing",
+			"activePageId":  "missing",
+			"pages":         []any{},
+		}
+		if raw, err := protocol.Encode(protocol.TypeConfigSync, h.nextReqID("badcfg"), "", bad); err == nil {
+			c.enqueuePriority(raw)
+			h.logEvent("out", "config_sync_invalid", "Sent intentionally invalid config to test rollback")
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/theme", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ThemeID string `json:"themeId"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.ThemeID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "themeId required"})
+			return
+		}
+		cfg := h.getDashConfig()
+		cfg.ActiveThemeID = body.ThemeID
+		cfg.Revision++
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "themeId": cfg.ActiveThemeID, "revision": cfg.Revision})
+	})
+
+	mux.HandleFunc("/api/page", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			PageID string `json:"pageId"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil || body.PageID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "pageId required"})
+			return
+		}
+		cfg := h.getDashConfig()
+		cfg.ActivePageID = body.PageID
+		cfg.Revision++
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c != nil {
+			if raw, err := protocol.Encode(protocol.TypeNavigate, h.nextReqID("nav"), "", protocol.NavigatePayload{PageID: body.PageID}); err == nil {
+				c.enqueuePriority(raw)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "pageId": cfg.ActivePageID})
+	})
+
+	mux.HandleFunc("/api/orientation", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Mode string `json:"mode"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		cfg := h.getDashConfig()
+		cfg.OrientationMode = body.Mode
+		cfg.Revision++
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "orientationMode": cfg.OrientationMode})
+	})
+
+	mux.HandleFunc("/api/options", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ReducedMotion     *bool `json:"reducedMotion"`
+			HapticsEnabled    *bool `json:"hapticsEnabled"`
+			PreviewSampleData *bool `json:"previewSampleData"`
+			CompactNav        *bool `json:"compactNav"`
+			ShowDebugOverlay  *bool `json:"showDebugOverlay"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		cfg := h.getDashConfig()
+		if body.ReducedMotion != nil {
+			cfg.ReducedMotion = *body.ReducedMotion
+		}
+		if body.HapticsEnabled != nil {
+			cfg.HapticsEnabled = *body.HapticsEnabled
+		}
+		if body.PreviewSampleData != nil {
+			cfg.PreviewSampleData = *body.PreviewSampleData
+		}
+		if body.CompactNav != nil {
+			cfg.Nav.Compact = *body.CompactNav
+		}
+		if body.ShowDebugOverlay != nil {
+			cfg.Perf.ShowDebugOverlay = *body.ShowDebugOverlay
+		}
+		cfg.Revision++
+		if err := h.applyAndSyncConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dashboard": h.getDashConfig()})
+	})
+
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
@@ -757,6 +959,47 @@ func (h *Hub) StartADBMonitor(stop <-chan struct{}) {
 			}
 		}
 	}()
+}
+
+func (h *Hub) getDashConfig() dashboard.Config {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	return h.dashCfg
+}
+
+func (h *Hub) getLastConfigAck() *protocol.ConfigAckPayload {
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	if h.lastConfigAck == nil {
+		return nil
+	}
+	cp := *h.lastConfigAck
+	return &cp
+}
+
+func (h *Hub) applyAndSyncConfig(cfg dashboard.Config) error {
+	if err := dashboard.Validate(cfg); err != nil {
+		return err
+	}
+	if err := dashboard.SaveAtomic(h.dashCfgPath, cfg); err != nil {
+		log.Printf("warning: failed to persist dashboard config: %v", err)
+	}
+	h.mu.Lock()
+	h.dashCfg = cfg
+	c := h.active
+	h.mu.Unlock()
+	if c != nil {
+		h.sendCurrentConfig(c)
+	}
+	h.logEvent("out", "config_sync", fmt.Sprintf("rev=%d theme=%s page=%s orient=%s", cfg.Revision, cfg.ActiveThemeID, cfg.ActivePageID, cfg.OrientationMode))
+	return nil
+}
+
+func (h *Hub) sendCurrentConfig(c *clientConn) {
+	cfg := h.getDashConfig()
+	if raw, err := protocol.Encode(protocol.TypeConfigSync, h.nextReqID("cfg"), "", cfg); err == nil {
+		c.enqueuePriority(raw)
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

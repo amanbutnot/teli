@@ -60,8 +60,18 @@ class ConnectionManager(
     private val context: Context,
     private val prefs: PrefsStore,
     private val hardware: HardwareProfile,
-    private val onStateChanged: (DashboardState) -> Unit
+    private val onStateChanged: (DashboardState) -> Unit,
+    private val onConfigSync: (JSONObject) -> ConfigSyncResult = { ConfigSyncResult(false, 0, "not handled", false, 0) },
+    private val onNavigate: (String) -> Unit = {},
+    private val onThemeUpdate: (String) -> Unit = {}
 ) {
+    data class ConfigSyncResult(
+        val ok: Boolean,
+        val revision: Int,
+        val error: String,
+        val rolledBack: Boolean,
+        val applyMs: Long
+    )
     private val mainHandler = Handler(Looper.getMainLooper())
     private val sendExecutor = Executors.newSingleThreadExecutor()
     private val running = AtomicBoolean(false)
@@ -296,8 +306,13 @@ class ConnectionManager(
                             )
                         }
                         addLog("Connected to ${hostSnapshot.hostName}")
-                        sendPing()
-                        sendDeviceStatus()
+                        // Slightly delay initial ping so startup draw/EGL warm-up doesn't skew RTT.
+                        mainHandler.postDelayed({
+                            if (linkState == LinkState.CONNECTED) {
+                                sendPing()
+                                sendDeviceStatus()
+                            }
+                        }, 350L)
                     } else {
                         synchronized(lock) {
                             linkState = LinkState.ERROR
@@ -359,6 +374,34 @@ class ConnectionManager(
                 Protocol.TYPE_ERROR -> {
                     val msg = payload.optString("message", "protocol error")
                     addLog("Err: ${msg.take(36)}")
+                }
+
+                Protocol.TYPE_CONFIG_SYNC -> {
+                    val res = onConfigSync(payload)
+                    val ack = JSONObject().apply {
+                        put("revision", res.revision)
+                        put("ok", res.ok)
+                        put("applied", res.ok)
+                        put("rolledBack", res.rolledBack)
+                        put("applyMs", res.applyMs)
+                        if (res.error.isNotEmpty()) put("error", res.error)
+                    }
+                    enqueue(Protocol.encode(Protocol.TYPE_CONFIG_ACK, nextId("cfgack"), env.optString("id", ""), ack))
+                    addLog(if (res.ok) "Config rev ${res.revision} applied (${res.applyMs}ms)" else "Config rejected: ${res.error.take(28)}")
+                }
+
+                Protocol.TYPE_NAVIGATE -> {
+                    val pid = payload.optString("pageId", "")
+                    if (pid.isNotEmpty()) {
+                        mainHandler.post { onNavigate(pid) }
+                    }
+                }
+
+                Protocol.TYPE_THEME_UPDATE -> {
+                    val tid = payload.optString("themeId", "")
+                    if (tid.isNotEmpty()) {
+                        mainHandler.post { onThemeUpdate(tid) }
+                    }
                 }
 
                 else -> {

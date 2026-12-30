@@ -1,0 +1,7 @@
+  Native Heap     6475     5712        0        0    35968    32575     3392
+   EGL mtrack     4800     4800        0        0                           
+    GL mtrack    15080    15080        0        0                           
+        TOTAL    35010    29392     2340        0    46798    42716     4081
+           Java Heap:     2492
+         Native Heap:     5712
+               TOTAL:    35010      TOTAL SWAP (KB):        0
