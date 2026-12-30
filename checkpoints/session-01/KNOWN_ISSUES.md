@@ -1,0 +1,9 @@
+# Session 1 Known Issues
+
+1. **Mac hostname resolves to IP (`192.168.1.101`)**: `os.Hostname()` on this Mac mini returns its LAN IP rather than its friendly computer name. Fix in Session 2: read `scutil --get ComputerName` (or `LocalHostName`) with fallback to `os.Hostname()`.
+2. **In-app Android memory readout excludes GPU mtrack on API 23**: `Debug.MemoryInfo.totalPss` reported `13.2–21.1 MB` while `dumpsys meminfo` reported `43.2 MB` total PSS (`19.2 MB` GL mtrack + `4.8 MB` EGL mtrack). Both are well under the 80 MB budget, and the UI label should clarify `(excl. GL)` or query `ActivityManager.getProcessMemoryInfo` where reliable.
+3. **Initial Android-side RTT spike (`max 212.52 ms` on first handshake sample)**: Likely caused by first-frame draw/EGL warm-up overlapping the initial ping. Steady-state Mac-side average was **11.68 ms** (`min 2.03 ms`). Add a warmup discard or separate ping thread priority in Session 2.
+4. **Portrait orientation not visually verified on Vivo 1609**: Funtouch OS 3.0 kept `mCurrentRotation=1` despite `settings put system user_rotation 0` while the device rested horizontally on the desk stand. Will test portrait layout visually in Session 2 via physical rotation or a debug orientation toggle.
+5. **Vivo `dumpsys battery` duplicate lines**: Observed during CLI probing (`level: 100` & `level: 50`, `status: 5` & `status: 4`). Android app reads `Intent.ACTION_BATTERY_CHANGED` directly, which returned accurate `100%`, `charging=true`, `22.0 °C`, `4376 mV`.
+6. **macOS `DockPanel-Studio.app` screenshot not captured**: Skipped to avoid triggering an unrequested macOS Screen Recording permission prompt in Session 1.
+7. **Unverified features (expected for Session 1)**: Multi-page dashboard engine, real Mac CPU/RAM/GPU/thermal metrics, actions/macros/touchpad, Studio drag-drop editor, 7 themes, 16 screensavers, productivity/media/automation, SDK, Wi-Fi fallback, mirroring.

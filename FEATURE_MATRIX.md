@@ -1,0 +1,34 @@
+# DockPanel — Feature Matrix
+
+Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulator` | `Tested on actual device` | `Blocked` | `Unsupported` | `Deferred`
+
+| Area | Feature | Status | Session | Notes |
+|---|---|---|---|---|
+| Foundation | Hardware detection (Vivo 1609 via ADB + EGL) | Tested on actual device | 1 | Verified API 23, MT6750, 1280×720@320dpi, Mali-T860 GLES 3.1, 3GB RAM |
+| Foundation | Hardware detection (Mac mini M4, macOS 26.5.2) | Implemented | 1 | Mac16,10, 10 cores (4P+6E), 16 GB RAM |
+| Foundation | Monorepo structure & root docs | Implemented | 1 | Matches mandatory layout |
+| Transport | Versioned protocol `dockpanel.v1` | Tested on actual device | 1 | Go unit/race tests + live Vivo handshake |
+| Transport | USB ADB reverse forwarding (serial-scoped) | Tested on actual device | 1 | Tracks `S8GYPJ6599999999`, ignores `SM_S936B` |
+| Transport | Bidirectional WebSocket + RTT latency probes | Tested on actual device | 1 | avg 11.68 ms (min 2.03 ms, n=45) |
+| Transport | Exponential backoff reconnection & heartbeats | Implemented | 1 | Full unplug/reboot recovery tested in S10 |
+| Transport | Duplicate action prevention & bounded queues | Implemented | 1 | Unit tested with `go test -race` |
+| Transport | Optional encrypted Wi-Fi fallback | Not started | 10 | Planned |
+| Android | Minimal API 23 APK (Views + Custom Canvas) | Tested on actual device | 1 | 950 KB, v1+v2 signed, 445 ms cold start, 43.2 MB total PSS |
+| Android | Runtime EGL / OpenGL ES capability probe | Tested on actual device | 1 | Reports `Mali-T860` / `OpenGL ES 3.1 v1.r7p0-02rel0` |
+| Android | Landscape layout (Session 1 view) | Tested on actual device | 1 | Screenshot inspected: `vivo-landscape.png` |
+| Android | Portrait layout (Session 1 view) | Implemented | 1 | Not visually verified yet (Funtouch locked sensor rot=1) |
+| Android | Dashboard layout engine & multi-page nav | Not started | 2 | Planned |
+| Metrics | Real CPU, per-core, RAM, storage, net, GPU, thermals | Not started | 3 | Session 1 sends static host info only |
+| Control | Action registry, knobs, sliders, macros | Not started | 4 | Session 1 has `ping_mac`/`echo` test stub |
+| Touchpad | Multi-touch low-latency touchpad | Not started | 4 | Planned |
+| Studio | Native SwiftUI macOS 26 app shell & MenuBarExtra | Implemented | 1 | ARM64 `.app` built, launched, polling Core live |
+| Studio | Drag-and-drop Dashboard Studio & inspector | Not started | 5 | Planned |
+| Studio | Theme Studio (7 mandatory themes) | Not started | 6 | Planned |
+| Screensavers | 16 mandatory animated screensavers | Not started | 7 | Planned |
+| Productivity | Clocks, Pomodoro, notes, reminders, weather | Not started | 8 | Planned |
+| Media | Apple Music / Spotify integration + visualizer | Not started | 8 | Planned |
+| Automation | Rule-based automation engine | Not started | 8 | Planned |
+| SDK | Custom Widget SDK + sandboxed scripting | Not started | 9 | Planned |
+| Reliability | Boot recovery, Funtouch OS guide, APK updater | Not started | 10 | Planned |
+| Mirroring | Optional VideoToolbox + MediaCodec mirroring | Not started | 11 | Planned |
+| Release | Signed APK, DMG installer, endurance QA | Not started | 12 | Planned |

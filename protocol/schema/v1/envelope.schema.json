@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dockpanel.local/protocol/schema/v1/envelope.schema.json",
+  "title": "DockPanel Protocol v1 Envelope",
+  "type": "object",
+  "required": ["v", "type", "id", "ts"],
+  "properties": {
+    "v": { "type": "integer", "const": 1 },
+    "type": {
+      "type": "string",
+      "enum": [
+        "hello",
+        "hello_ack",
+        "ping",
+        "pong",
+        "host_status",
+        "device_status",
+        "action",
+        "action_result",
+        "ack",
+        "error"
+      ]
+    },
+    "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "ts": { "type": "integer" },
+    "replyTo": { "type": "string", "maxLength": 128 },
+    "payload": { "type": "object" }
+  },
+  "additionalProperties": false
+}

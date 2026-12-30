@@ -1,0 +1,45 @@
+{
+  "session": "01",
+  "date": "2026-12-30",
+  "host": {
+    "model": "Mac16,10 (Apple M4, 10 cores: 4P+6E)",
+    "memory": "16 GB",
+    "os": "macOS 26.5.2 (Build 25F84)",
+    "arch": "arm64",
+    "xcode": "26.5 (17F42)",
+    "swift": "6.3.2",
+    "go": "1.25.3",
+    "jdk": "Amazon Corretto 24.0.2 (arm64)",
+    "gradle": "9.6.0",
+    "agp": "9.5.3"
+  },
+  "device": {
+    "serial": "S8GYPJ6599999999",
+    "model": "vivo 1609",
+    "android": "6.0 (API 23)",
+    "funtouchOs": "3.0",
+    "soc": "MediaTek MT6750 (8x Cortex-A53)",
+    "abi": "arm64-v8a",
+    "display": "1280x720 landscape @ 320dpi (61.02 Hz)",
+    "ramKb": 2919852,
+    "glesVersion": "OpenGL ES 3.1 v1.r7p0-02rel0.a6c0939b3050616905647b55b149c24b",
+    "glesRenderer": "Mali-T860"
+  },
+  "artifacts": [
+    {
+      "path": "releases/DockPanel-Android.apk",
+      "sizeBytes": 972574,
+      "sha256": "9b348d399a01e8f13af5c366eccd89c0a7ef975e68771ed3e43fdb8017727abf",
+      "signatureV1": true,
+      "signatureV2": true
+    },
+    {
+      "path": "releases/DockPanel-Studio.app/Contents/MacOS/DockPanelStudio",
+      "sha256": "e25b53a4f97e8c96b1edad08d5da3d92c14e4a5532d803bd9a4629a2bc16f802"
+    },
+    {
+      "path": "releases/DockPanel-Studio.app/Contents/Resources/dockpanel-core",
+      "sha256": "8a0391471c9cf765dfb0db77bfa6d7fe6a0016af2ca891b5156fb23efa63caba"
+    }
+  ]
+}

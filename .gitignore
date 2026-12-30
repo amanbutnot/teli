@@ -1,0 +1,36 @@
+# OS & editors
+.DS_Store
+.idea/
+*.swp
+*~
+
+# Android build artifacts
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/**/*.jks
+android/**/*.keystore
+*.keystore
+*.jks
+local.properties
+
+# Go build artifacts
+core/bin/
+core/dockpanel-core
+
+# Swift / macOS build artifacts
+macos/**/.build/
+macos/**/*.xcodeproj/
+macos/**/DerivedData/
+
+# Releases (track checksums/notes, keep large binaries local if desired)
+releases/*.apk
+releases/*.dmg
+releases/*.app/
+
+# Secrets & local runtime state
+*.key
+*.pem
+.env
+dockpanel-state.json

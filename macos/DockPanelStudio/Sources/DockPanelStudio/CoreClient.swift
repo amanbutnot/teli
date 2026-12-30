@@ -1,0 +1,134 @@
+import Foundation
+import NativeBridge
+
+@MainActor
+final class CoreClient: ObservableObject {
+    @Published var snapshot: CoreSnapshot?
+    @Published var coreReachable: Bool = false
+    @Published var lastError: String?
+    @Published var statusBanner: String?
+    @Published var macProfile: MacHostProfile = .current()
+
+    let apiBaseURL = URL(string: "http://127.0.0.1:8766")!
+    private var pollTask: Task<Void, Never>?
+    private var attemptedAutoStart = false
+
+    func start() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            guard let self else { return }
+            while !Task.isCancelled {
+                await self.refresh()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    func stopPolling() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    func refresh() async {
+        do {
+            var req = URLRequest(url: apiBaseURL.appendingPathComponent("api/status"))
+            req.timeoutInterval = 1.5
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse, http.statusCode == 200 else {
+                coreReachable = false
+                return
+            }
+            let decoded = try JSONDecoder().decode(CoreSnapshot.self, from: data)
+            snapshot = decoded
+            coreReachable = true
+            lastError = nil
+        } catch {
+            coreReachable = false
+            snapshot = nil
+            if !attemptedAutoStart {
+                attemptedAutoStart = true
+                startCoreProcessIfAvailable()
+            } else {
+                lastError = "DockPanel Core not reachable on 127.0.0.1:8766"
+            }
+        }
+    }
+
+    func startCoreProcessIfAvailable() {
+        let candidates = coreBinaryCandidates()
+        guard let binary = candidates.first(where: { FileManager.default.isExecutableFile(atPath: $0.path) }) else {
+            lastError = "dockpanel-core binary not found. Run ./scripts/build-core.sh."
+            return
+        }
+        let process = Process()
+        process.executableURL = binary
+        process.standardOutput = FileHandle.nullDevice
+        process.standardError = FileHandle.nullDevice
+        do {
+            try process.run()
+            statusBanner = "Started DockPanel Core"
+            lastError = nil
+        } catch {
+            lastError = "Failed to launch DockPanel Core: \(error.localizedDescription)"
+        }
+    }
+
+    func pingDevice() async {
+        await postAction(path: "api/ping", body: nil, successMessage: "Ping sent to device")
+    }
+
+    func sendNote(_ note: String) async {
+        let payload = try? JSONSerialization.data(withJSONObject: ["note": note])
+        await postAction(path: "api/message", body: payload, successMessage: "Message sent to device")
+    }
+
+    func setupADBReverse() async {
+        await postAction(path: "api/adb/setup", body: nil, successMessage: "Refreshed USB ADB reverse forwarding")
+    }
+
+    func launchAndroidApp() async {
+        await postAction(path: "api/adb/launch", body: nil, successMessage: "Launched DockPanel on Vivo")
+    }
+
+    func shutdownCore() async {
+        await postAction(path: "api/shutdown", body: nil, successMessage: "Requested DockPanel Core shutdown")
+        attemptedAutoStart = true
+        try? await Task.sleep(for: .milliseconds(300))
+        await refresh()
+    }
+
+    private func postAction(path: String, body: Data?, successMessage: String) async {
+        do {
+            var req = URLRequest(url: apiBaseURL.appendingPathComponent(path))
+            req.httpMethod = "POST"
+            req.timeoutInterval = 6
+            if let body {
+                req.httpBody = body
+                req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            }
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, http.statusCode >= 200 && http.statusCode < 300 {
+                statusBanner = successMessage
+                lastError = nil
+            } else {
+                let txt = String(data: data, encoding: .utf8) ?? "Request failed"
+                lastError = txt
+            }
+            await refresh()
+        } catch {
+            lastError = error.localizedDescription
+        }
+    }
+
+    private func coreBinaryCandidates() -> [URL] {
+        var urls: [URL] = []
+        if let resURL = Bundle.main.resourceURL {
+            urls.append(resURL.appendingPathComponent("dockpanel-core"))
+        }
+        let execDir = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent()
+        urls.append(execDir.appendingPathComponent("dockpanel-core"))
+        let cwd = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+        urls.append(cwd.appendingPathComponent("core/bin/dockpanel-core"))
+        return urls
+    }
+}

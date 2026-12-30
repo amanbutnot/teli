@@ -1,0 +1,774 @@
+package hub
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/metrics"
+	"dockpanel/core/internal/protocol"
+	"dockpanel/core/internal/ws"
+)
+
+const (
+	CoreVersion         = "0.1.0"
+	HeartbeatInterval   = 2 * time.Second
+	HeartbeatTimeout    = 7 * time.Second
+	PriorityQueueSize   = 64
+	TelemetryQueueSize  = 16
+	DedupWindowSize     = 512
+	MaxEventLogEntries  = 120
+	MaxRTTSamples       = 100
+)
+
+type EventEntry struct {
+	TS      int64  `json:"ts"`
+	Dir     string `json:"dir"`
+	Type    string `json:"type"`
+	Summary string `json:"summary"`
+}
+
+type RTTStats struct {
+	Samples int     `json:"samples"`
+	LastMs  float64 `json:"lastMs"`
+	MinMs   float64 `json:"minMs"`
+	AvgMs   float64 `json:"avgMs"`
+	MaxMs   float64 `json:"maxMs"`
+}
+
+type ClientSnapshot struct {
+	SessionID    string                       `json:"sessionId"`
+	RemoteAddr   string                       `json:"remoteAddr"`
+	ConnectedAt  int64                        `json:"connectedAt"`
+	LastSeenTS   int64                        `json:"lastSeenTs"`
+	Hello        protocol.HelloPayload        `json:"hello"`
+	DeviceStatus protocol.DeviceStatusPayload `json:"deviceStatus"`
+}
+
+type Snapshot struct {
+	CoreVersion      string            `json:"coreVersion"`
+	ProtocolVersion  int               `json:"protocolVersion"`
+	WSPort           int               `json:"wsPort"`
+	APIPort          int               `json:"apiPort"`
+	StartedAt        int64             `json:"startedAt"`
+	UptimeSec        int64             `json:"uptimeSec"`
+	Host             metrics.HostInfo  `json:"host"`
+	ADB              adb.Status        `json:"adb"`
+	Connected        bool              `json:"connected"`
+	ConnectedClients int               `json:"connectedClients"`
+	Client           *ClientSnapshot   `json:"client,omitempty"`
+	RTT              RTTStats          `json:"rtt"`
+	DroppedTelemetry int64             `json:"droppedTelemetry"`
+	DedupedActions   int64             `json:"dedupedActions"`
+	Events           []EventEntry      `json:"events"`
+}
+
+type clientConn struct {
+	sessionID    string
+	conn         *ws.Conn
+	priorityCh   chan []byte
+	telemetryCh  chan []byte
+	done         chan struct{}
+	closeOnce    sync.Once
+	connectedAt  time.Time
+	lastSeenUnix atomic.Int64
+
+	mu           sync.Mutex
+	hello        protocol.HelloPayload
+	deviceStatus protocol.DeviceStatusPayload
+	dedupOrder   []string
+	dedupSet     map[string]struct{}
+	droppedTel   atomic.Int64
+	dedupedAct   atomic.Int64
+}
+
+func newClientConn(conn *ws.Conn, sessionID string) *clientConn {
+	c := &clientConn{
+		sessionID:   sessionID,
+		conn:        conn,
+		priorityCh:  make(chan []byte, PriorityQueueSize),
+		telemetryCh: make(chan []byte, TelemetryQueueSize),
+		done:        make(chan struct{}),
+		connectedAt: time.Now(),
+		dedupSet:    make(map[string]struct{}, DedupWindowSize),
+	}
+	c.lastSeenUnix.Store(time.Now().UnixMilli())
+	return c
+}
+
+func (c *clientConn) close() {
+	c.closeOnce.Do(func() {
+		close(c.done)
+		_ = c.conn.Close()
+	})
+}
+
+func (c *clientConn) enqueuePriority(msg []byte) bool {
+	select {
+	case c.priorityCh <- msg:
+		return true
+	case <-c.done:
+		return false
+	default:
+		return false
+	}
+}
+
+func (c *clientConn) enqueueTelemetry(msg []byte) bool {
+	select {
+	case c.telemetryCh <- msg:
+		return true
+	case <-c.done:
+		return false
+	default:
+		// Drop oldest telemetry frame instead of blocking or accumulating.
+		select {
+		case <-c.telemetryCh:
+			c.droppedTel.Add(1)
+		default:
+		}
+		select {
+		case c.telemetryCh <- msg:
+			return true
+		default:
+			c.droppedTel.Add(1)
+			return false
+		}
+	}
+}
+
+func (c *clientConn) checkAndRecordActionID(id string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if _, exists := c.dedupSet[id]; exists {
+		c.dedupedAct.Add(1)
+		return true
+	}
+	c.dedupSet[id] = struct{}{}
+	c.dedupOrder = append(c.dedupOrder, id)
+	if len(c.dedupOrder) > DedupWindowSize {
+		old := c.dedupOrder[0]
+		c.dedupOrder = c.dedupOrder[1:]
+		delete(c.dedupSet, old)
+	}
+	return false
+}
+
+// Hub coordinates WebSocket clients, protocol negotiation, heartbeats, RTT probes,
+// bounded queues, action dispatch, and Studio control API queries.
+type Hub struct {
+	wsPort    int
+	apiPort   int
+	startedAt time.Time
+	host      metrics.HostInfo
+	adbMgr    *adb.Manager
+
+	mu            sync.RWMutex
+	active        *clientConn
+	events        []EventEntry
+	rttSamples    []float64
+	lastRttMs     float64
+	droppedTotal  int64
+	dedupedTotal  int64
+	seq           atomic.Int64
+	reqSeq        atomic.Int64
+	onShutdownReq func()
+}
+
+func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
+	return &Hub{
+		wsPort:    wsPort,
+		apiPort:   apiPort,
+		startedAt: time.Now(),
+		host:      metrics.CollectStatic(),
+		adbMgr:    adbMgr,
+		events:    make([]EventEntry, 0, MaxEventLogEntries),
+	}
+}
+
+func (h *Hub) SetShutdownCallback(fn func()) {
+	h.mu.Lock()
+	h.onShutdownReq = fn
+	h.mu.Unlock()
+}
+
+func (h *Hub) nextReqID(prefix string) string {
+	return fmt.Sprintf("%s-%d", prefix, h.reqSeq.Add(1))
+}
+
+func (h *Hub) logEvent(dir, typ, summary string) {
+	entry := EventEntry{
+		TS:      time.Now().UnixMilli(),
+		Dir:     dir,
+		Type:    typ,
+		Summary: summary,
+	}
+	h.mu.Lock()
+	if len(h.events) >= MaxEventLogEntries {
+		copy(h.events, h.events[1:])
+		h.events[len(h.events)-1] = entry
+	} else {
+		h.events = append(h.events, entry)
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) recordRTT(ms float64) {
+	if ms < 0 {
+		return
+	}
+	h.mu.Lock()
+	h.lastRttMs = ms
+	if len(h.rttSamples) >= MaxRTTSamples {
+		copy(h.rttSamples, h.rttSamples[1:])
+		h.rttSamples[len(h.rttSamples)-1] = ms
+	} else {
+		h.rttSamples = append(h.rttSamples, ms)
+	}
+	h.mu.Unlock()
+}
+
+func (h *Hub) computeRTTStatsLocked() RTTStats {
+	n := len(h.rttSamples)
+	if n == 0 {
+		return RTTStats{}
+	}
+	minV := h.rttSamples[0]
+	maxV := h.rttSamples[0]
+	sum := 0.0
+	for _, v := range h.rttSamples {
+		if v < minV {
+			minV = v
+		}
+		if v > maxV {
+			maxV = v
+		}
+		sum += v
+	}
+	return RTTStats{
+		Samples: n,
+		LastMs:  h.lastRttMs,
+		MinMs:   minV,
+		AvgMs:   sum / float64(n),
+		MaxMs:   maxV,
+	}
+}
+
+// ServeWS handles incoming WebSocket connections on /ws.
+func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
+	conn, err := ws.Upgrade(w, r, protocol.MaxJSONFrameSize)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	sid := randomSessionID()
+	client := newClientConn(conn, sid)
+	h.logEvent("sys", "ws_connect", fmt.Sprintf("Incoming connection %s (%s)", sid[:8], conn.RemoteAddr()))
+
+	// Require hello within 5 seconds.
+	_ = conn.SetReadDeadline(time.Now().Add(5 * time.Second))
+	_, data, err := conn.ReadMessage()
+	if err != nil {
+		h.logEvent("sys", "ws_handshake_err", err.Error())
+		client.close()
+		return
+	}
+	env, err := protocol.Decode(data)
+	if err != nil {
+		h.sendImmediateError(conn, "", "INVALID_HELLO", err.Error(), true)
+		h.logEvent("in", "error", err.Error())
+		client.close()
+		return
+	}
+	if env.Type != protocol.TypeHello {
+		h.sendImmediateError(conn, env.ID, "EXPECTED_HELLO", "First message must be hello", true)
+		client.close()
+		return
+	}
+	hello, err := protocol.DecodePayload[protocol.HelloPayload](env)
+	if err != nil {
+		h.sendImmediateError(conn, env.ID, "INVALID_HELLO_PAYLOAD", err.Error(), true)
+		client.close()
+		return
+	}
+	if hello.ProtocolVersion != protocol.Version {
+		ackPayload := protocol.HelloAckPayload{
+			Accepted:        false,
+			ProtocolVersion: protocol.Version,
+			ServerVersion:   CoreVersion,
+			Reason:          fmt.Sprintf("Unsupported client protocol version %d", hello.ProtocolVersion),
+		}
+		if raw, e := protocol.Encode(protocol.TypeHelloAck, h.nextReqID("srv"), env.ID, ackPayload); e == nil {
+			_ = conn.WriteText(raw, 2*time.Second)
+		}
+		client.close()
+		return
+	}
+
+	client.mu.Lock()
+	client.hello = hello
+	client.mu.Unlock()
+
+	h.mu.Lock()
+	old := h.active
+	h.active = client
+	h.mu.Unlock()
+	if old != nil {
+		h.logEvent("sys", "ws_replaced", "Replacing previous client session "+old.sessionID[:8])
+		old.close()
+	}
+
+	ackPayload := protocol.HelloAckPayload{
+		Accepted:            true,
+		ProtocolVersion:     protocol.Version,
+		ServerVersion:       CoreVersion,
+		HostName:            h.host.HostName,
+		HostModel:           h.host.HostModel,
+		HostOS:              h.host.HostOS,
+		HeartbeatIntervalMs: int(HeartbeatInterval.Milliseconds()),
+		HeartbeatTimeoutMs:  int(HeartbeatTimeout.Milliseconds()),
+		Capabilities:        []string{"status", "ping", "echo", "action_stub"},
+		SessionID:           sid,
+	}
+	ackBytes, _ := protocol.Encode(protocol.TypeHelloAck, h.nextReqID("srv"), env.ID, ackPayload)
+	if err := conn.WriteText(ackBytes, 2*time.Second); err != nil {
+		client.close()
+		return
+	}
+	h.logEvent("in", "hello", fmt.Sprintf("%s (%s, API %d, %dx%d@%ddpi, %s)", hello.Model, hello.ABI, hello.SDKInt, hello.ScreenWidth, hello.ScreenHeight, hello.DensityDpi, hello.GLESRenderer))
+	h.logEvent("out", "hello_ack", fmt.Sprintf("Accepted session %s", sid[:8]))
+
+	go h.writeLoop(client)
+	go h.heartbeatLoop(client)
+	h.sendHostStatus(client, "Connected to "+h.host.HostName)
+	h.readLoop(client)
+
+	// Cleanup
+	client.close()
+	h.mu.Lock()
+	h.droppedTotal += client.droppedTel.Load()
+	h.dedupedTotal += client.dedupedAct.Load()
+	if h.active == client {
+		h.active = nil
+	}
+	h.mu.Unlock()
+	h.logEvent("sys", "ws_disconnect", fmt.Sprintf("Session %s closed", sid[:8]))
+}
+
+func (h *Hub) writeLoop(c *clientConn) {
+	for {
+		// Strictly prioritize control/action messages over telemetry frames.
+		select {
+		case <-c.done:
+			return
+		case msg := <-c.priorityCh:
+			if err := c.conn.WriteText(msg, 3*time.Second); err != nil {
+				c.close()
+				return
+			}
+			continue
+		default:
+		}
+		select {
+		case <-c.done:
+			return
+		case msg := <-c.priorityCh:
+			if err := c.conn.WriteText(msg, 3*time.Second); err != nil {
+				c.close()
+				return
+			}
+		case msg := <-c.telemetryCh:
+			if err := c.conn.WriteText(msg, 3*time.Second); err != nil {
+				c.close()
+				return
+			}
+		}
+	}
+}
+
+func (h *Hub) heartbeatLoop(c *clientConn) {
+	ticker := time.NewTicker(HeartbeatInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-c.done:
+			return
+		case <-ticker.C:
+			lastSeen := time.UnixMilli(c.lastSeenUnix.Load())
+			if time.Since(lastSeen) > HeartbeatTimeout {
+				h.logEvent("sys", "heartbeat_timeout", fmt.Sprintf("Session %s timed out", c.sessionID[:8]))
+				c.close()
+				return
+			}
+			h.sendPing(c)
+			h.sendHostStatus(c, "")
+		}
+	}
+}
+
+func (h *Hub) readLoop(c *clientConn) {
+	for {
+		_ = c.conn.SetReadDeadline(time.Now().Add(HeartbeatTimeout))
+		op, data, err := c.conn.ReadMessage()
+		if err != nil {
+			return
+		}
+		c.lastSeenUnix.Store(time.Now().UnixMilli())
+		if op != ws.OpText {
+			continue
+		}
+		env, err := protocol.Decode(data)
+		if err != nil {
+			h.sendError(c, "", "BAD_MESSAGE", err.Error(), false)
+			h.logEvent("in", "bad_message", err.Error())
+			continue
+		}
+		h.handleEnvelope(c, env)
+	}
+}
+
+func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
+	switch env.Type {
+	case protocol.TypePing:
+		p, err := protocol.DecodePayload[protocol.PingPayload](env)
+		if err != nil {
+			return
+		}
+		pong := protocol.PongPayload{
+			Seq:               p.Seq,
+			ClientMonotonicNs: p.ClientMonotonicNs,
+			ServerTS:          time.Now().UnixMilli(),
+		}
+		if raw, e := protocol.Encode(protocol.TypePong, h.nextReqID("srv"), env.ID, pong); e == nil {
+			c.enqueuePriority(raw)
+		}
+
+	case protocol.TypePong:
+		p, err := protocol.DecodePayload[protocol.PongPayload](env)
+		if err != nil || p.ClientMonotonicNs <= 0 {
+			return
+		}
+		rttMs := float64(time.Now().UnixNano()-p.ClientMonotonicNs) / 1e6
+		h.recordRTT(rttMs)
+
+	case protocol.TypeDeviceStatus:
+		st, err := protocol.DecodePayload[protocol.DeviceStatusPayload](env)
+		if err != nil {
+			return
+		}
+		c.mu.Lock()
+		c.deviceStatus = st
+		c.mu.Unlock()
+		if st.LastRttMs > 0 {
+			h.recordRTT(st.LastRttMs)
+		}
+
+	case protocol.TypeAction:
+		start := time.Now()
+		act, err := protocol.DecodePayload[protocol.ActionPayload](env)
+		if err != nil {
+			h.sendError(c, env.ID, "INVALID_ACTION", err.Error(), false)
+			return
+		}
+		if c.checkAndRecordActionID(env.ID) {
+			res := protocol.ActionResultPayload{
+				ActionID:   act.ActionID,
+				OK:         true,
+				Message:    "Duplicate action ignored",
+				Deduped:    true,
+				DurationMs: time.Since(start).Milliseconds(),
+			}
+			if raw, e := protocol.Encode(protocol.TypeActionResult, h.nextReqID("srv"), env.ID, res); e == nil {
+				c.enqueuePriority(raw)
+			}
+			h.logEvent("in", "action_dedup", act.ActionID+" ("+env.ID+")")
+			return
+		}
+		ok, msg := h.dispatchTestAction(c, act)
+		res := protocol.ActionResultPayload{
+			ActionID:   act.ActionID,
+			OK:         ok,
+			Message:    msg,
+			Deduped:    false,
+			DurationMs: time.Since(start).Milliseconds(),
+		}
+		if raw, e := protocol.Encode(protocol.TypeActionResult, h.nextReqID("srv"), env.ID, res); e == nil {
+			c.enqueuePriority(raw)
+		}
+		h.logEvent("in", "action", fmt.Sprintf("%s -> %v (%s)", act.ActionID, ok, msg))
+
+	case protocol.TypeAck:
+		// Recorded quietly.
+
+	default:
+		h.sendError(c, env.ID, "UNKNOWN_TYPE", "Unsupported message type: "+env.Type, false)
+		h.logEvent("in", "unknown", env.Type)
+	}
+}
+
+func (h *Hub) dispatchTestAction(c *clientConn, act protocol.ActionPayload) (bool, string) {
+	switch act.ActionID {
+	case "dockpanel.test.ping_mac":
+		h.sendHostStatus(c, "Ack from Mac mini M4")
+		return true, fmt.Sprintf("Mac mini (%s) received ping", h.host.HostModel)
+	case "dockpanel.test.echo":
+		msg := act.Params["text"]
+		if msg == "" {
+			msg = "hello"
+		}
+		return true, "Echo: " + msg
+	default:
+		return false, "Action not registered in Session 1: " + act.ActionID
+	}
+}
+
+func (h *Hub) sendPing(c *clientConn) {
+	p := protocol.PingPayload{
+		Seq:               h.seq.Add(1),
+		ClientMonotonicNs: time.Now().UnixNano(),
+	}
+	if raw, err := protocol.Encode(protocol.TypePing, h.nextReqID("ping"), "", p); err == nil {
+		c.enqueuePriority(raw)
+	}
+}
+
+func (h *Hub) sendHostStatus(c *clientConn, note string) {
+	adbSt := adb.Status{State: "disabled"}
+	if h.adbMgr != nil {
+		adbSt = h.adbMgr.GetStatus()
+	}
+	h.mu.RLock()
+	lastRtt := h.lastRttMs
+	h.mu.RUnlock()
+
+	st := protocol.HostStatusPayload{
+		HostName:         h.host.HostName,
+		HostModel:        h.host.HostModel,
+		HostOS:           h.host.HostOS,
+		CPUCount:         h.host.CPUCount,
+		PerfCores:        h.host.PerfCores,
+		EffCores:         h.host.EffCores,
+		MemTotalBytes:    h.host.MemTotalBytes,
+		UptimeSec:        h.host.UptimeSec(),
+		CoreVersion:      CoreVersion,
+		ConnectedClients: 1,
+		ADBSerial:        adbSt.TargetSerial,
+		ADBState:         adbSt.State,
+		LastRttMs:        lastRtt,
+		Note:             note,
+		Seq:              h.seq.Add(1),
+	}
+	if raw, err := protocol.Encode(protocol.TypeHostStatus, h.nextReqID("stat"), "", st); err == nil {
+		c.enqueueTelemetry(raw)
+	}
+}
+
+func (h *Hub) sendError(c *clientConn, replyTo, code, message string, fatal bool) {
+	ep := protocol.ErrorPayload{Code: code, Message: message, Fatal: fatal}
+	if raw, err := protocol.Encode(protocol.TypeError, h.nextReqID("err"), replyTo, ep); err == nil {
+		c.enqueuePriority(raw)
+	}
+}
+
+func (h *Hub) sendImmediateError(conn *ws.Conn, replyTo, code, message string, fatal bool) {
+	ep := protocol.ErrorPayload{Code: code, Message: message, Fatal: fatal}
+	if raw, err := protocol.Encode(protocol.TypeError, h.nextReqID("err"), replyTo, ep); err == nil {
+		_ = conn.WriteText(raw, 2*time.Second)
+	}
+}
+
+// GetSnapshot returns a JSON-friendly snapshot for DockPanel Studio and tests.
+func (h *Hub) GetSnapshot() Snapshot {
+	adbSt := adb.Status{State: "disabled"}
+	if h.adbMgr != nil {
+		adbSt = h.adbMgr.GetStatus()
+	}
+
+	h.mu.RLock()
+	active := h.active
+	events := make([]EventEntry, len(h.events))
+	copy(events, h.events)
+	rtt := h.computeRTTStatsLocked()
+	dropped := h.droppedTotal
+	deduped := h.dedupedTotal
+	h.mu.RUnlock()
+
+	snap := Snapshot{
+		CoreVersion:      CoreVersion,
+		ProtocolVersion:  protocol.Version,
+		WSPort:           h.wsPort,
+		APIPort:          h.apiPort,
+		StartedAt:        h.startedAt.UnixMilli(),
+		UptimeSec:        int64(time.Since(h.startedAt).Seconds()),
+		Host:             h.host,
+		ADB:              adbSt,
+		Connected:        active != nil,
+		RTT:              rtt,
+		DroppedTelemetry: dropped,
+		DedupedActions:   deduped,
+		Events:           events,
+	}
+
+	if active != nil {
+		active.mu.Lock()
+		hello := active.hello
+		devSt := active.deviceStatus
+		active.mu.Unlock()
+		snap.ConnectedClients = 1
+		snap.DroppedTelemetry += active.droppedTel.Load()
+		snap.DedupedActions += active.dedupedAct.Load()
+		snap.Client = &ClientSnapshot{
+			SessionID:    active.sessionID,
+			RemoteAddr:   active.conn.RemoteAddr(),
+			ConnectedAt:  active.connectedAt.UnixMilli(),
+			LastSeenTS:   active.lastSeenUnix.Load(),
+			Hello:        hello,
+			DeviceStatus: devSt,
+		}
+	}
+	return snap
+}
+
+// RegisterAPI mounts localhost HTTP control endpoints for DockPanel Studio.
+func (h *Hub) RegisterAPI(mux *http.ServeMux) {
+	mux.HandleFunc("/api/status", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, h.GetSnapshot())
+	})
+
+	mux.HandleFunc("/api/ping", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "No Android device connected"})
+			return
+		}
+		h.sendPing(c)
+		h.logEvent("out", "ping", "Manual ping triggered from Studio")
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/message", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Note string `json:"note"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "No Android device connected"})
+			return
+		}
+		note := body.Note
+		if note == "" {
+			note = "Hello from DockPanel Studio"
+		}
+		h.sendHostStatus(c, note)
+		h.logEvent("out", "host_status", note)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "note": note})
+	})
+
+	mux.HandleFunc("/api/adb/setup", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		if h.adbMgr == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "ADB manager disabled"})
+			return
+		}
+		st := h.adbMgr.Refresh(true)
+		h.logEvent("sys", "adb_setup", fmt.Sprintf("state=%s serial=%s reverse=%v", st.State, st.TargetSerial, st.ReverseActive))
+		writeJSON(w, http.StatusOK, map[string]any{"ok": st.ReverseActive, "adb": st})
+	})
+
+	mux.HandleFunc("/api/adb/launch", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		if h.adbMgr == nil {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "error": "ADB manager disabled"})
+			return
+		}
+		if err := h.adbMgr.LaunchApp(); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.logEvent("sys", "adb_launch", "Launched "+adb.DefaultActivity)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		h.mu.RLock()
+		fn := h.onShutdownReq
+		h.mu.RUnlock()
+		if fn != nil {
+			go func() {
+				time.Sleep(100 * time.Millisecond)
+				fn()
+			}()
+		}
+	})
+}
+
+func (h *Hub) StartADBMonitor(stop <-chan struct{}) {
+	if h.adbMgr == nil {
+		return
+	}
+	go func() {
+		lastReverse := false
+		lastSerial := ""
+		for {
+			st := h.adbMgr.Refresh(true)
+			if st.TargetSerial != lastSerial || st.ReverseActive != lastReverse {
+				h.logEvent("sys", "adb_state", fmt.Sprintf("serial=%s state=%s reverse=%v", st.TargetSerial, st.State, st.ReverseActive))
+				lastSerial = st.TargetSerial
+				lastReverse = st.ReverseActive
+			}
+			select {
+			case <-stop:
+				return
+			case <-time.After(3 * time.Second):
+			}
+		}
+	}()
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("api write json: %v", err)
+	}
+}
+
+func randomSessionID() string {
+	var b [16]byte
+	_, _ = rand.Read(b[:])
+	return hex.EncodeToString(b[:])
+}
