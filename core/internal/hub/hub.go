@@ -1674,6 +1674,37 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stats": h.displaySrv.Stats()})
 	})
 
+	mux.HandleFunc("/api/display/open", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Action string `json:"action"` // open | close
+			Width  int    `json:"width"`
+			Height int    `json:"height"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		if body.Action == "" {
+			body.Action = "open"
+		}
+		if body.Width <= 0 {
+			body.Width = 1280
+		}
+		if body.Height <= 0 {
+			body.Height = 720
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c != nil {
+			if raw, err := protocol.Encode("display_cmd", h.nextReqID("dsp"), "", body); err == nil {
+				c.enqueuePriority(raw)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "action": body.Action})
+	})
+
 	mux.HandleFunc("/api/permissions", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{
 			"accessibilityOk": control.IsAccessibilityTrusted(),

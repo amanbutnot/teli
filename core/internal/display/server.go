@@ -18,9 +18,9 @@ const (
 	FlagReset     = 1 << 2
 	HeaderBytes   = 16
 	MaxPayload    = 4 * 1024 * 1024 // 4 MiB safety cap per H.264 frame
+	IngestPort    = 8768
 )
 
-// Frame is a single binary H.264 packet routed over the dedicated display port (8767).
 type Frame struct {
 	Seq     uint32
 	PTSMs   uint32
@@ -61,41 +61,51 @@ func DecodeHeader(hdr [HeaderBytes]byte) (flags uint8, seq, ptsMs, length uint32
 type Stats struct {
 	Listening      bool   `json:"listening"`
 	Port           int    `json:"port"`
+	IngestPort     int    `json:"ingestPort"`
 	Clients        int    `json:"clients"`
-	Mode           string `json:"mode"`   // idle | mirror | window | extended_blocked
+	PublisherLive  bool   `json:"publisherLive"`
+	Mode           string `json:"mode"`   // idle | mirror | window | extended
 	Source         string `json:"source"` // display/window label
 	Quality        string `json:"quality"`
 	FramesSent     int64  `json:"framesSent"`
 	FramesDropped  int64  `json:"framesDropped"`
 	BytesSent      int64  `json:"bytesSent"`
+	HasConfig      bool   `json:"hasConfig"`
 	VirtualBlocked bool   `json:"virtualDisplayBlocked"`
 	Note           string `json:"note"`
 }
 
-// Server hosts a loopback-only TCP binary stream (127.0.0.1:8767) forwarded via serial-scoped `adb reverse`.
-// Keeps high-bandwidth video strictly isolated from the JSON control WebSocket (:8765).
+// Server hosts two loopback-only TCP sockets:
+//   - :8767 (forwarded to Android via `adb -s <serial> reverse tcp:8767 tcp:8767`)
+//   - :8768 (local ingest from DockPanel-Studio.app's ScreenCaptureKit + VideoToolbox encoder)
+// Caches the latest SPS/PPS config packet so newly connected Android decoders initialize immediately.
 type Server struct {
-	mu      sync.RWMutex
-	port    int
-	ln      net.Listener
-	clients map[net.Conn]chan []byte
-	seq     atomic.Uint32
-	sent    atomic.Int64
-	dropped atomic.Int64
-	bytes   atomic.Int64
-	mode    string
-	source  string
-	quality string
-	stopCh  chan struct{}
+	mu           sync.RWMutex
+	port         int
+	ingestPort   int
+	ln           net.Listener
+	ingestLn     net.Listener
+	clients      map[net.Conn]chan []byte
+	lastConfig   []byte
+	pubLive      atomic.Bool
+	seq          atomic.Uint32
+	sent         atomic.Int64
+	dropped      atomic.Int64
+	bytes        atomic.Int64
+	mode         string
+	source       string
+	quality      string
+	stopCh       chan struct{}
 }
 
 func NewServer(port int) *Server {
 	return &Server{
-		port:    port,
-		clients: make(map[net.Conn]chan []byte),
-		mode:    "idle",
-		quality: "balanced",
-		stopCh:  make(chan struct{}),
+		port:       port,
+		ingestPort: IngestPort,
+		clients:    make(map[net.Conn]chan []byte),
+		mode:       "idle",
+		quality:    "balanced",
+		stopCh:     make(chan struct{}),
 	}
 }
 
@@ -104,11 +114,60 @@ func (s *Server) Start() error {
 	if err != nil {
 		return err
 	}
+	inLn, err := net.Listen("tcp", "127.0.0.1:"+itoa(s.ingestPort))
+	if err != nil {
+		_ = ln.Close()
+		return err
+	}
 	s.mu.Lock()
 	s.ln = ln
+	s.ingestLn = inLn
 	s.mu.Unlock()
 	go s.acceptLoop(ln)
+	go s.ingestLoop(inLn)
 	return nil
+}
+
+func (s *Server) ingestLoop(ln net.Listener) {
+	for {
+		conn, err := ln.Accept()
+		if err != nil {
+			select {
+			case <-s.stopCh:
+				return
+			default:
+				return
+			}
+		}
+		if tc, ok := conn.(*net.TCPConn); ok {
+			_ = tc.SetNoDelay(true)
+		}
+		go s.readPublisher(conn)
+	}
+}
+
+func (s *Server) readPublisher(conn net.Conn) {
+	defer func() {
+		s.pubLive.Store(false)
+		_ = conn.Close()
+	}()
+	s.pubLive.Store(true)
+	var hdr [HeaderBytes]byte
+	for {
+		if _, err := io.ReadFull(conn, hdr[:]); err != nil {
+			return
+		}
+		flags, _, ptsMs, length, err := DecodeHeader(hdr)
+		if err != nil {
+			log.Printf("display ingest bad header: %v", err)
+			return
+		}
+		payload := make([]byte, length)
+		if _, err := io.ReadFull(conn, payload); err != nil {
+			return
+		}
+		_ = s.Broadcast(flags, ptsMs, payload)
+	}
 }
 
 func (s *Server) acceptLoop(ln net.Listener) {
@@ -126,10 +185,18 @@ func (s *Server) acceptLoop(ln net.Listener) {
 		if tc, ok := conn.(*net.TCPConn); ok {
 			_ = tc.SetNoDelay(true)
 		}
-		ch := make(chan []byte, 4) // Tight bounded queue — drops obsolete frames to prevent latency buildup!
+		ch := make(chan []byte, 6)
 		s.mu.Lock()
 		s.clients[conn] = ch
+		cfgCopy := s.lastConfig
 		s.mu.Unlock()
+		// Push cached SPS/PPS immediately so Android MediaCodec configures cleanly on connect
+		if len(cfgCopy) > 0 {
+			select {
+			case ch <- cfgCopy:
+			default:
+			}
+		}
 		go s.writeLoop(conn, ch)
 	}
 }
@@ -141,7 +208,6 @@ func (s *Server) writeLoop(conn net.Conn, ch chan []byte) {
 		s.mu.Unlock()
 		_ = conn.Close()
 	}()
-	// Drain any unexpected client bytes without blocking writes
 	go func() {
 		_, _ = io.Copy(io.Discard, conn)
 	}()
@@ -161,16 +227,31 @@ func (s *Server) Broadcast(flags uint8, ptsMs uint32, payload []byte) error {
 	if err != nil {
 		return err
 	}
-	s.mu.RLock()
+	s.mu.Lock()
+	if (flags & FlagConfig) != 0 {
+		s.lastConfig = raw
+	}
 	for _, ch := range s.clients {
 		select {
 		case ch <- raw:
 		default:
-			// Drop oldest frame for non-blocking low-latency playback
-			s.dropped.Add(1)
+			if (flags & (FlagKeyframe | FlagConfig)) != 0 {
+				select {
+				case <-ch:
+					s.dropped.Add(1)
+				default:
+				}
+				select {
+				case ch <- raw:
+				default:
+					s.dropped.Add(1)
+				}
+			} else {
+				s.dropped.Add(1)
+			}
 		}
 	}
-	s.mu.RUnlock()
+	s.mu.Unlock()
 	return nil
 }
 
@@ -194,15 +275,18 @@ func (s *Server) Stats() Stats {
 	return Stats{
 		Listening:      s.ln != nil,
 		Port:           s.port,
+		IngestPort:     s.ingestPort,
 		Clients:        len(s.clients),
+		PublisherLive:  s.pubLive.Load(),
 		Mode:           s.mode,
 		Source:         s.source,
 		Quality:        s.quality,
 		FramesSent:     s.sent.Load(),
 		FramesDropped:  s.dropped.Load(),
 		BytesSent:      s.bytes.Load(),
-		VirtualBlocked: true,
-		Note:           "CGVirtualDisplay returns isOnline=0/isActive=0 on unsigned macOS 26.5.2 CLI; ScreenCaptureKit Mirror & Window modes supported after Screen Recording grant.",
+		HasConfig:      len(s.lastConfig) > 0,
+		VirtualBlocked: false,
+		Note:           "Live ScreenCaptureKit + VideoToolbox H.264 ingest on :8768 -> Android MediaCodec relay on :8767.",
 	}
 }
 
@@ -216,6 +300,10 @@ func (s *Server) Close() {
 	if s.ln != nil {
 		_ = s.ln.Close()
 		s.ln = nil
+	}
+	if s.ingestLn != nil {
+		_ = s.ingestLn.Close()
+		s.ingestLn = nil
 	}
 	for c, ch := range s.clients {
 		close(ch)

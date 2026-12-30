@@ -67,7 +67,8 @@ class ConnectionManager(
     private val onNavigate: (String) -> Unit = {},
     private val onThemeUpdate: (String) -> Unit = {},
     private val onScreensaverCmd: (JSONObject) -> Unit = {},
-    private val onScreensaverConfig: (JSONObject) -> Unit = {}
+    private val onScreensaverConfig: (JSONObject) -> Unit = {},
+    private val onDisplayCmd: (JSONObject) -> Unit = {}
 ) {
     data class ConfigSyncResult(
         val ok: Boolean,
@@ -506,6 +507,10 @@ class ConnectionManager(
 
                 "screensaver_config" -> {
                     mainHandler.post { onScreensaverConfig(payload) }
+                }
+
+                "display_cmd" -> {
+                    mainHandler.post { onDisplayCmd(payload) }
                 }
 
                 else -> {

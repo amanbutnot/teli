@@ -20,34 +20,34 @@ struct DisplayStatsModel: Codable, Sendable {
 
 struct DisplayManagerView: View {
     @ObservedObject var client: CoreClient
+    @StateObject private var engine = LiveDisplayEngine()
     @State private var stats: DisplayStatsModel?
-    @State private var selectedQuality = "balanced"
-    @State private var selectedMode = "mirror"
-    @State private var screenRecOk = CGPreflightScreenCaptureAccess()
-    @State private var axOk = AXIsProcessTrusted()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("DockPanel Display").font(.title2.bold())
-                        Text("ScreenCaptureKit + VideoToolbox H.264 (:8767) → Vivo 1609 OMX.MTK.VIDEO.DECODER.AVC")
+                        Text("DockPanel Display — Live USB H.264").font(.title2.bold())
+                        Text("ScreenCaptureKit + VideoToolbox → :8768/:8767 → Vivo 1609 OMX.MTK.VIDEO.DECODER.AVC")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("Refresh") { Task { await refresh() } }
+                    Button("Refresh") {
+                        Task { await engine.refreshSources(); await refreshStats() }
+                    }
                 }
 
-                // Permission Wizard Banner
-                GroupBox("macOS Permissions") {
+                // Live Permission Status
+                GroupBox("macOS Permissions (Detected Inside DockPanel-Studio.app)") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Image(systemName: screenRecOk ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(screenRecOk ? .green : .orange)
-                            Text("Screen & System Audio Recording: \(screenRecOk ? "Granted" : "Required for Mirror / Window capture")")
+                            Image(systemName: engine.screenRecOk ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(engine.screenRecOk ? .green : .orange)
+                            Text("Screen & System Audio Recording: \(engine.screenRecOk ? "GRANTED" : "Not granted")")
                             Spacer()
-                            if !screenRecOk {
+                            if !engine.screenRecOk {
+                                Button("Request") { engine.requestScreenRecording() }
                                 Button("Open Settings") {
                                     if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
                                         NSWorkspace.shared.open(u)
@@ -56,11 +56,11 @@ struct DisplayManagerView: View {
                             }
                         }
                         HStack {
-                            Image(systemName: axOk ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                                .foregroundStyle(axOk ? .green : .orange)
-                            Text("Accessibility: \(axOk ? "Granted" : "Required for Touch Input & Shortcuts")")
+                            Image(systemName: engine.axOk ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                                .foregroundStyle(engine.axOk ? .green : .orange)
+                            Text("Accessibility (Touch & Shortcuts): \(engine.axOk ? "GRANTED" : "Not granted")")
                             Spacer()
-                            if !axOk {
+                            if !engine.axOk {
                                 Button("Open Settings") {
                                     if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
                                         NSWorkspace.shared.open(u)
@@ -71,71 +71,71 @@ struct DisplayManagerView: View {
                     }.padding(6)
                 }
 
-                // Virtual Display honest feasibility status
-                GroupBox("Mode A — Extended Virtual Display (Status)") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Label("Blocked / OS-restricted on unsigned macOS 26.5.2 CLI", systemImage: "info.circle.fill")
-                            .foregroundStyle(.orange).font(.subheadline.bold())
-                        Text("Live probe confirmed CGVirtualDisplay classes exist and applySettings=1 allocates a displayID (1280×720), and CGConfigureDisplayOrigin succeeds at (3840,0), but WindowServer keeps isOnline=0 / isActive=0 (2 physical monitors unchanged). Screen Mirror & Dedicated Window modes proceed via public ScreenCaptureKit.")
-                            .font(.caption).foregroundStyle(.secondary)
+                // Mode A: Virtual Extended Display (live in-app probe!)
+                GroupBox("Mode A — Virtual Extended Display (1280×720)") {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(engine.virtualStatus).font(.subheadline.bold())
+                                .foregroundStyle(engine.virtualDisplayActive ? .green : .secondary)
+                            Text("Tests CGVirtualDisplay inside DockPanel-Studio.app so WindowServer sees the app bundle identity.")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        if engine.virtualDisplayID == nil {
+                            Button("Create Virtual Display") { engine.createVirtualDisplay() }
+                        } else {
+                            Button("Remove Virtual Display") { engine.removeVirtualDisplay() }
+                        }
                     }.padding(6)
                 }
 
-                // Stream Control
-                GroupBox("Binary H.264 Stream (:8767)") {
+                // Live Streaming Control
+                GroupBox("Live Stream to Vivo 1609 (:8767)") {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
-                            Picker("Mode", selection: $selectedMode) {
-                                Text("Screen Mirror").tag("mirror")
-                                Text("Dedicated Window").tag("window")
-                            }.pickerStyle(.segmented).frame(maxWidth: 320)
-                            Picker("Quality", selection: $selectedQuality) {
-                                Text("Eco (480p)").tag("eco")
+                            Picker("Source", selection: $engine.selectedSourceID) {
+                                ForEach(engine.sources) { s in
+                                    Text(s.title).tag(s.id)
+                                }
+                            }.frame(maxWidth: 380)
+                            Picker("Quality", selection: $engine.quality) {
+                                Text("Eco (480p24)").tag("eco")
                                 Text("Balanced (720p30)").tag("balanced")
-                                Text("High (720p60*)").tag("high")
-                            }.frame(maxWidth: 220)
-                            Button("Apply") { Task { await setState(mode: selectedMode, quality: selectedQuality) } }
-                                .buttonStyle(.borderedProminent)
+                                Text("High (720p60)").tag("high")
+                            }.frame(maxWidth: 180)
+                            Spacer()
+                            if engine.streaming {
+                                Button("Stop Streaming") { engine.stopStreaming() }
+                                    .tint(.red).buttonStyle(.borderedProminent)
+                            } else {
+                                Button("Start Streaming") {
+                                    Task { await engine.startStreaming(); await refreshStats() }
+                                }.buttonStyle(.borderedProminent).disabled(!engine.screenRecOk)
+                            }
                         }
-                        if let st = stats {
-                            HStack(spacing: 18) {
-                                Text("Port: \(st.listening ? "LISTENING :\(st.port)" : "OFFLINE")").font(.caption.monospaced())
-                                Text("Clients: \(st.clients)").font(.caption.monospaced())
-                                Text("Sent: \(st.framesSent)").font(.caption.monospaced())
+                        Text(engine.statusText).font(.caption.monospaced()).foregroundStyle(engine.streaming ? .green : .secondary)
+                        HStack(spacing: 18) {
+                            Text(String(format: "Encode: %.1f FPS", engine.measuredFps)).font(.caption.monospaced())
+                            Text(String(format: "Bitrate: %.0f kbps", engine.kbps)).font(.caption.monospaced())
+                            Text("Frames: \(engine.encodedFrames)").font(.caption.monospaced())
+                            if let st = stats {
+                                Text("Relay clients: \(st.clients)").font(.caption.monospaced())
                                 Text("Dropped: \(st.framesDropped)").font(.caption.monospaced())
-                                Text(String(format: "%.1f KB", Double(st.bytesSent) / 1024.0)).font(.caption.monospaced())
-                            }.foregroundStyle(.secondary)
-                        }
+                            }
+                        }.foregroundStyle(.secondary)
                     }.padding(6)
                 }
             }.padding(18)
         }
-        .task { await refresh() }
+        .task { await engine.refreshSources(); await refreshStats() }
     }
 
-    private func refresh() async {
-        screenRecOk = CGPreflightScreenCaptureAccess()
-        axOk = AXIsProcessTrusted()
+    private func refreshStats() async {
         guard let url = URL(string: "http://127.0.0.1:8766/api/display") else { return }
         if let (d, _) = try? await URLSession.shared.data(from: url),
            let decoded = try? JSONDecoder().decode(DisplayStatsModel.self, from: d) {
             stats = decoded
-            selectedMode = decoded.mode == "idle" ? "mirror" : decoded.mode
-            selectedQuality = decoded.quality
         }
-    }
-
-    private func setState(mode: String, quality: String) async {
-        guard let url = URL(string: "http://127.0.0.1:8766/api/display/state") else { return }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        if let tok = try? String(contentsOfFile: NSHomeDirectory() + "/Library/Application Support/DockPanel/.studio-token", encoding: .utf8) {
-            req.setValue(tok.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "X-DockPanel-Token")
-        }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: ["mode": mode, "quality": quality, "source": "main"])
-        _ = try? await URLSession.shared.data(for: req)
-        await refresh()
     }
 }
 

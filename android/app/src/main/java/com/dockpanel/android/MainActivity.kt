@@ -33,6 +33,7 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
     private var glassView: LiquidGlassView? = null
     private var saverCanvasView: CanvasScreensaverView? = null
     private var saverGLView: GLScreensaverView? = null
+    private var displayView: com.dockpanel.android.display.DisplayHostView? = null
     private var saverParams = ScreensaverParams()
     private var ambientState = AmbientState.DASHBOARD_ACTIVE
     private var lastTouchMs = SystemClock.elapsedRealtime()
@@ -129,7 +130,8 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
                 dashboardView.showToast("Theme: ${ThemeCatalog.byId(themeId).name}")
             },
             onScreensaverCmd = { payload -> handleScreensaverCmd(payload) },
-            onScreensaverConfig = { payload -> handleScreensaverConfig(payload) }
+            onScreensaverConfig = { payload -> handleScreensaverConfig(payload) },
+            onDisplayCmd = { payload -> handleDisplayCmd(payload) }
         )
         connectionManager.updateOrientation(currentOrientationLabel(resources.configuration))
         connectionManager.start()
@@ -155,6 +157,48 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             }
         }
         return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handleDisplayCmd(payload: JSONObject) {
+        val action = payload.optString("action", "open")
+        if (action == "close") {
+            exitDisplayMode()
+        } else {
+            enterDisplayMode(payload.optInt("width", 1280), payload.optInt("height", 720))
+        }
+    }
+
+    private fun enterDisplayMode(width: Int, height: Int) {
+        exitScreensaver()
+        displayStreamingActive = true
+        glassView?.onPause()
+        dashboardView.visibility = View.GONE
+        var dv = displayView
+        if (dv == null) {
+            dv = com.dockpanel.android.display.DisplayHostView(
+                this,
+                onTouchpadEvent = { k, dx, dy, btn, cnt -> onTouchpadEvent(k, dx, dy, btn, cnt) },
+                onExit = { exitDisplayMode() }
+            )
+            rootContainer.addView(dv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+            displayView = dv
+        }
+        dv.visibility = View.VISIBLE
+        dv.bringToFront()
+        dv.startSession(width, height)
+    }
+
+    private fun exitDisplayMode() {
+        if (!displayStreamingActive && displayView == null) return
+        displayStreamingActive = false
+        displayView?.stopSession()
+        displayView?.visibility = View.GONE
+        dashboardView.visibility = View.VISIBLE
+        if (ThemeCatalog.byId(currentConfig.activeThemeId).glassEnabled) {
+            glassView?.onResume()
+        }
+        lastTouchMs = SystemClock.elapsedRealtime()
+        dashboardView.invalidate()
     }
 
     private fun handleScreensaverCmd(payload: JSONObject) {
