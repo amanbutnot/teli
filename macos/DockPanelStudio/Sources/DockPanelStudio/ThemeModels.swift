@@ -132,7 +132,7 @@ struct StudioThemeTokens: Equatable, Identifiable, Sendable {
     static func variants(for baseId: String) -> [(id: String, label: String)] {
         switch baseId {
         case "material3_expressive": return [("material3_expressive", "Dark"), ("material3_expressive_light", "Light")]
-        case "liquid_glass": return [("liquid_glass", "Balanced"), ("liquid_glass_high", "High"), ("liquid_glass_eco", "Eco"), ("liquid_glass_optical_test", "Optical Test Grid")]
+        case "liquid_glass": return [("liquid_glass", "Tahoe Twilight"), ("liquid_glass_high", "Alpine Light"), ("liquid_glass_eco", "Eco Dusk"), ("liquid_glass_optical_test", "Diagnostic Grid")]
         case "nothing_os": return [("nothing_os", "Dark"), ("nothing_os_light", "Light")]
         case "neo_brutalism": return [("neo_brutalism", "Pop Cream"), ("neo_brutalism_dark", "Acid Dark")]
         case "retro_terminal": return [("retro_terminal", "Green Phosphor"), ("retro_terminal_amber", "Amber"), ("retro_terminal_white", "White")]

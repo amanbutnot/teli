@@ -140,6 +140,8 @@ struct ThemesManagerView: View {
                     }
                 }
 
+                LiquidGlassMaterialLabCard(store: store, client: client)
+
                 GroupBox("Device Rendering & Global Preferences") {
                     if let d = store.draft {
                         VStack(alignment: .leading, spacing: 10) {
@@ -226,6 +228,86 @@ struct ThemesManagerView: View {
         .padding(13)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 12))
+    }
+}
+
+// MARK: - Liquid Glass Material Laboratory (Live GLES2 Parameter Tuner)
+
+struct LiquidGlassMaterialLabCard: View {
+    @ObservedObject var store: EditorStore
+    @ObservedObject var client: CoreClient
+
+    @State private var refraction: Double = 0.028
+    @State private var blur: Double = 1.9
+    @State private var thickness: Double = 0.28
+    @State private var highlight: Double = 0.56
+    @State private var opacity: Double = 0.14
+    @State private var dispersion: Double = 0.0
+
+    var body: some View {
+        GroupBox("Liquid Glass Material Laboratory (Live Vivo Tuning)") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Tune real OpenGL ES 2.0 SDF bevel lensing, Fresnel specular glint, blur & optional dispersion. Dispersion defaults to 0.0 (no rainbow borders).")
+                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 16) {
+                    VStack(spacing: 6) {
+                        labSlider("Refraction", $refraction, 0.0...0.08)
+                        labSlider("Bevel Thickness", $thickness, 0.1...0.8)
+                        labSlider("Blur Radius", $blur, 0.4...3.5)
+                    }
+                    VStack(spacing: 6) {
+                        labSlider("Fresnel Highlight", $highlight, 0.0...1.1)
+                        labSlider("Surface Tint", $opacity, 0.04...0.40)
+                        labSlider("Dispersion (Opt.)", $dispersion, 0.0...0.025)
+                    }
+                }
+                HStack {
+                    Button("Tahoe Default") {
+                        refraction = 0.028; blur = 1.9; thickness = 0.28; highlight = 0.56; opacity = 0.14; dispersion = 0.0
+                        pushOverrides()
+                    }
+                    Button("Clear Lens") {
+                        refraction = 0.036; blur = 0.9; thickness = 0.34; highlight = 0.66; opacity = 0.08; dispersion = 0.0
+                        pushOverrides()
+                    }
+                    Button("Diagnostic Grid") {
+                        Task { await client.setTheme("liquid_glass_optical_test") }
+                    }
+                    Spacer()
+                    Button("Push Optical Params to Vivo") {
+                        pushOverrides()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(.top, 4)
+        }
+    }
+
+    private func labSlider(_ label: String, _ val: Binding<Double>, _ range: ClosedRange<Double>) -> some View {
+        HStack {
+            Text(label).font(.caption).frame(width: 112, alignment: .leading)
+            Slider(value: val, in: range)
+            Text(String(format: "%.3f", val.wrappedValue)).font(.caption2.monospaced()).frame(width: 44, alignment: .trailing)
+        }
+    }
+
+    private func pushOverrides() {
+        guard var cfg = store.draft ?? client.snapshot?.dashboard else { return }
+        cfg.activeThemeId = "liquid_glass"
+        if let idx = cfg.pages.firstIndex(where: { $0.id == "system" }) {
+            var ov = cfg.pages[idx].themeOverrides ?? [:]
+            ov["glassRefraction"] = .number(refraction)
+            ov["glassBlur"] = .number(blur)
+            ov["glassThickness"] = .number(thickness)
+            ov["glassHighlight"] = .number(highlight)
+            ov["glassOpacity"] = .number(opacity)
+            ov["glassDispersion"] = .number(dispersion)
+            cfg.pages[idx].themeOverrides = ov
+        }
+        cfg.revision += 1
+        store.replaceDraft(with: cfg, markClean: false)
+        Task { _ = await client.applyConfig(cfg) }
     }
 }
 

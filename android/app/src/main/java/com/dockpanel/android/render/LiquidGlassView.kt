@@ -12,16 +12,14 @@ import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
 /**
- * Real-time OpenGL ES 2.0 multi-pass Liquid Glass renderer optimized for Mali-T860 (API 23).
+ * Refined OpenGL ES 2.0 real-time optical Liquid Glass renderer (Mali-T860 / API 23).
  *
- * Pipeline (zero CPU-GPU readbacks, zero saveLayerAlpha):
- *   Pass 1: Procedural dynamic background OR optical refraction test grid -> FBO (bgTex)
- *   Pass 2: Shared separable 9-tap Gaussian blur H -> tmpFbo -> V -> blurTex
- *   Pass 3: Single-quad SDF rounded-rect glass compositor sampling bgTex & blurTex
- *           with analytic bevel normals, spatially varying refraction, optional chromatic
- *           dispersion, Fresnel specular rim highlight, and tint.
- *
- * Uses RENDERMODE_WHEN_DIRTY so static dashboards incur zero continuous GPU loop.
+ * Session 06.5 art-direction upgrades:
+ * - Calm, muted "Twilight Silk" atmospheric default background (NO loud neon blobs).
+ * - Diagnostic checkerboard/orb "optical_grid" isolated strictly for developer verification.
+ * - Zero rainbow neon borders: chromatic dispersion defaults to 0.0.
+ * - Whisper-thin directional Fresnel sheen (top-left key glint fading to 0 on neutral edges).
+ * - Intentional restraint: only focused optical surfaces + floating bottom nav capsule refract.
  */
 class LiquidGlassView(context: Context) : GLSurfaceView(context) {
 
@@ -31,14 +29,14 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
         private set
     @Volatile var lastFrameTimeMs: Float = 0f
         private set
-    @Volatile var backgroundMode: Int = BG_AURORA
+    @Volatile var backgroundMode: Int = BG_TWILIGHT_SILK
     @Volatile var qualityMode: Int = Q_BALANCED
-    @Volatile var refractionStrength: Float = 0.045f
-    @Volatile var blurRadius: Float = 1.6f
-    @Volatile var thickness: Float = 0.36f
-    @Volatile var dispersion: Float = 0.011f
-    @Volatile var highlight: Float = 0.78f
-    @Volatile var glassOpacity: Float = 0.20f
+    @Volatile var refractionStrength: Float = 0.028f
+    @Volatile var blurRadius: Float = 1.9f
+    @Volatile var thickness: Float = 0.28f
+    @Volatile var dispersion: Float = 0.0f
+    @Volatile var highlight: Float = 0.52f
+    @Volatile var glassOpacity: Float = 0.14f
     @Volatile var touchX: Float = -10f
     @Volatile var touchY: Float = -10f
     @Volatile var touchActive: Float = 0f
@@ -70,28 +68,28 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
     ) {
         backgroundMode = when (backgroundName) {
             "optical_grid" -> BG_OPTICAL_GRID
-            "pastel_silk" -> BG_PASTEL_SILK
-            "sunset_prism" -> BG_SUNSET_PRISM
-            else -> BG_AURORA
+            "alpine_mist", "pastel_silk" -> BG_ALPINE_MIST
+            "sunset_prism" -> BG_DUSK_SLATE
+            else -> BG_TWILIGHT_SILK
         }
         qualityMode = when (qualityName) {
             "high" -> Q_HIGH
             "eco" -> Q_ECO
             else -> Q_BALANCED
         }
-        refractionStrength = refraction.coerceIn(0f, 0.12f)
+        refractionStrength = refraction.coerceIn(0f, 0.10f)
         blurRadius = blur.coerceIn(0f, 4f)
-        this.thickness = thickness.coerceIn(0.08f, 0.9f)
-        this.dispersion = dispersion.coerceIn(0f, 0.04f)
-        this.highlight = highlight.coerceIn(0f, 1.5f)
-        glassOpacity = opacity.coerceIn(0.05f, 0.65f)
+        this.thickness = thickness.coerceIn(0.08f, 0.85f)
+        this.dispersion = dispersion.coerceIn(0f, 0.03f)
+        this.highlight = highlight.coerceIn(0f, 1.2f)
+        glassOpacity = opacity.coerceIn(0.04f, 0.55f)
         requestRender()
     }
 
     companion object {
-        const val BG_AURORA = 0
-        const val BG_PASTEL_SILK = 1
-        const val BG_SUNSET_PRISM = 2
+        const val BG_TWILIGHT_SILK = 0
+        const val BG_ALPINE_MIST = 1
+        const val BG_DUSK_SLATE = 2
         const val BG_OPTICAL_GRID = 3
 
         const val Q_ECO = 0
@@ -124,7 +122,6 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
 
         private val lock = Any()
         private var panelCount = 0
-        // Packed [cx, cy, halfW, halfH] in pixel coordinates (origin bottom-left for GL)
         private val panelRects = FloatArray(MAX_PANELS * 4)
         private val panelRadii = FloatArray(MAX_PANELS)
 
@@ -185,18 +182,16 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
 
         override fun onDrawFrame(gl: GL10?) {
             if (!owner.shaderReady) {
-                GLES20.glClearColor(0.06f, 0.08f, 0.14f, 1f)
+                GLES20.glClearColor(0.05f, 0.07f, 0.11f, 1f)
                 GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
                 return
             }
             val t0 = SystemClock.elapsedRealtimeNanos()
             val q = owner.qualityMode
-            if (q != lastQuality) {
-                allocateTargets(q)
-            }
+            if (q != lastQuality) allocateTargets(q)
             val timeSec = (SystemClock.uptimeMillis() - startMs) * 0.001f
 
-            // Pass 1: Render background into offscreen bgFbo
+            // Pass 1: Background -> bgFbo
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, bgFbo)
             GLES20.glViewport(0, 0, fboW, fboH)
             GLES20.glUseProgram(progBg)
@@ -208,7 +203,7 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
             GLES20.glUniform1i(GLES20.glGetUniformLocation(progBg, "uMode"), owner.backgroundMode)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
-            // Pass 2a: Separable Blur Horizontal (bgTex -> tmpFbo)
+            // Pass 2a: Separable Blur H
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, tmpFbo)
             GLES20.glViewport(0, 0, blurW, blurH)
             GLES20.glUseProgram(progBlur)
@@ -221,13 +216,13 @@ class LiquidGlassView(context: Context) : GLSurfaceView(context) {
             GLES20.glUniform2f(GLES20.glGetUniformLocation(progBlur, "uDir"), owner.blurRadius / blurW.toFloat(), 0f)
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
-            // Pass 2b: Separable Blur Vertical (tmpTex -> blurFbo)
+            // Pass 2b: Separable Blur V
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, blurFbo)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, tmpTex)
             GLES20.glUniform2f(GLES20.glGetUniformLocation(progBlur, "uDir"), 0f, owner.blurRadius / blurH.toFloat())
             GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
 
-            // Pass 3: Optical SDF Liquid Glass Composite -> Default Framebuffer
+            // Pass 3: Refined Optical Glass Composite
             GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
             GLES20.glViewport(0, 0, screenW, screenH)
             GLES20.glUseProgram(progGlass)
@@ -345,7 +340,7 @@ void main() {
     vec2 px = uv * uRes;
     vec3 col;
     if (uMode == 3) {
-        // Controlled optical refraction test pattern: crisp checkerboard + lines + colored orbs
+        // Diagnostic optical refraction test ONLY (never default production background)
         float cell = 44.0;
         vec2 g = floor(px / cell);
         float chk = mod(g.x + g.y, 2.0);
@@ -353,7 +348,6 @@ void main() {
         vec2 f = fract(px / cell);
         float line = step(0.92, f.x) + step(0.92, f.y);
         col = mix(col, vec3(0.45, 0.85, 1.0), clamp(line, 0.0, 1.0) * 0.7);
-        // Bright colored reference stripes & circles spanning glass edges
         float d1 = length(px - vec2(uRes.x * 0.28, uRes.y * 0.58));
         float d2 = length(px - vec2(uRes.x * 0.72, uRes.y * 0.52));
         float d3 = length(px - vec2(uRes.x * 0.50, uRes.y * 0.28));
@@ -361,29 +355,33 @@ void main() {
         col = mix(col, vec3(0.20, 0.95, 0.70), smoothstep(155.0, 148.0, d2));
         col = mix(col, vec3(1.0, 0.78, 0.22), smoothstep(120.0, 113.0, d3));
     } else if (uMode == 1) {
-        // Pastel Silk (light airy optical backdrop)
-        float w1 = sin(uv.x * 3.8 + uv.y * 2.2) * 0.5 + 0.5;
-        float w2 = cos(uv.y * 4.5 - uv.x * 2.5) * 0.5 + 0.5;
-        col = mix(vec3(0.70, 0.84, 0.98), vec3(0.95, 0.78, 0.92), w1);
-        col = mix(col, vec3(0.78, 0.96, 0.88), w2 * 0.55);
+        // Alpine Mist (calm pearl-slate light backdrop)
+        float h = smoothstep(0.0, 1.0, uv.y);
+        col = mix(vec3(0.82, 0.86, 0.90), vec3(0.92, 0.93, 0.95), h);
+        float sheen = exp(-2.8 * length((uv - vec2(0.76, 0.22)) * vec2(1.0, 1.4)));
+        col += vec3(0.08, 0.09, 0.11) * sheen;
     } else if (uMode == 2) {
-        // Sunset Prism
-        float w = sin(uv.x * 3.2 - uv.y * 1.9) * 0.5 + 0.5;
-        col = mix(vec3(0.14, 0.08, 0.32), vec3(0.96, 0.34, 0.38), smoothstep(0.0, 0.9, uv.y * 0.8 + w * 0.35));
-        float orb = exp(-3.5 * length(uv - vec2(0.78, 0.66)));
-        col += vec3(1.0, 0.68, 0.22) * orb * 0.95;
+        // Dusk Slate (muted warm horizon for evening desk use)
+        float h = smoothstep(0.0, 1.0, uv.y);
+        col = mix(vec3(0.06, 0.07, 0.10), vec3(0.14, 0.13, 0.17), h);
+        float warm = exp(-3.4 * length((uv - vec2(0.82, 0.78)) * vec2(0.9, 1.5)));
+        col += vec3(0.24, 0.16, 0.14) * warm;
     } else {
-        // Flowing Aurora (rich dark optical color field with crisp light ribbons)
-        vec3 base = mix(vec3(0.04, 0.07, 0.16), vec3(0.11, 0.05, 0.22), uv.x);
-        float r1 = exp(-4.8 * abs(uv.y - (0.62 + 0.14 * sin(uv.x * 4.2))));
-        float r2 = exp(-5.2 * abs(uv.y - (0.34 + 0.12 * cos(uv.x * 3.6 + 1.2))));
-        float r3 = exp(-3.8 * length(uv - vec2(0.22, 0.72)));
-        float r4 = exp(-3.2 * length(uv - vec2(0.80, 0.30)));
-        col = base
-            + vec3(0.14, 0.78, 0.98) * r1 * 0.82
-            + vec3(0.68, 0.30, 0.98) * r2 * 0.78
-            + vec3(0.22, 0.96, 0.72) * r3 * 0.65
-            + vec3(1.0, 0.36, 0.58) * r4 * 0.68;
+        // Twilight Silk (refined macOS Tahoe-inspired calm dark optical atmosphere)
+        float diag = clamp(uv.x * 0.45 + uv.y * 0.55, 0.0, 1.0);
+        vec3 deep = vec3(0.047, 0.063, 0.106);     // deep obsidian indigo
+        vec3 mid  = vec3(0.098, 0.165, 0.224);     // muted slate-teal
+        vec3 dusk = vec3(0.173, 0.149, 0.216);     // quiet dusky plum
+        col = mix(deep, mid, smoothstep(0.0, 0.65, diag));
+        col = mix(col, dusk, smoothstep(0.45, 1.0, uv.x * 0.7 + (1.0 - uv.y) * 0.3));
+        // Subtle architectural light band (gives genuine refraction something serene to bend!)
+        float band1 = exp(-7.5 * abs((uv.y - 0.30) - 0.14 * sin(uv.x * 2.8 + 0.5)));
+        float band2 = exp(-9.0 * abs((uv.y - 0.72) + 0.10 * cos(uv.x * 2.4 - 0.3)));
+        col += vec3(0.12, 0.22, 0.30) * band1 * 0.68;
+        col += vec3(0.22, 0.18, 0.28) * band2 * 0.45;
+        // Whisper-soft top-right key illumination
+        float glow = exp(-2.8 * length((uv - vec2(0.78, 0.18)) * vec2(0.85, 1.3)));
+        col += vec3(0.14, 0.20, 0.26) * glow * 0.55;
     }
     gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
@@ -449,29 +447,38 @@ void main() {
     }
 
     vec3 bg = texture2D(uSharpTex, vUv).rgb;
-    if (bestD > 1.5) {
+    if (bestD > 2.5) {
+        // Soft natural contact shadow just outside glass edge
         gl_FragColor = vec4(bg, 1.0);
         return;
     }
 
-    // Analytic rounded-box SDF normal for curved glass bevel refraction
-    float eps = 1.5;
+    // Subtle grounded contact shadow beneath glass plane
+    float shadowMask = (1.0 - smoothstep(0.0, 2.5, bestD)) * step(0.0, bestD);
+    if (bestD > 0.0) {
+        vec3 shadowed = bg * (1.0 - shadowMask * (uBgMode == 1 ? 0.08 : 0.22));
+        gl_FragColor = vec4(shadowed, 1.0);
+        return;
+    }
+
+    // Continuous smooth analytic SDF normal for physically inspired bevel lensing
+    float eps = 1.6;
     float gx = sdRoundBox(bestP + vec2(eps, 0.0), bestB, bestR) - sdRoundBox(bestP - vec2(eps, 0.0), bestB, bestR);
     float gy = sdRoundBox(bestP + vec2(0.0, eps), bestB, bestR) - sdRoundBox(bestP - vec2(0.0, eps), bestB, bestR);
     vec2 norm = normalize(vec2(gx, gy) + vec2(0.0001));
 
-    // Optical thickness curve: strongest bending near the curved edge, gentle lens inside
-    float bevelWidth = max(18.0, min(bestB.x, bestB.y) * uThick);
-    float edgeFactor = 1.0 - smoothstep(-bevelWidth, 0.0, bestD);
-    float bendProfile = pow(clamp(1.0 - edgeFactor, 0.0, 1.0), 1.65);
+    // Smooth cosine bevel curve (no harsh step or plastic rim ring)
+    float bevelWidth = max(22.0, min(bestB.x, bestB.y) * uThick);
+    float t = clamp(-bestD / bevelWidth, 0.0, 1.0);
+    float bendProfile = pow(1.0 - t, 2.1);
 
-    vec2 refrOffset = -norm * bendProfile * uRefract * (1.0 + uThick * 0.4);
+    vec2 refrOffset = -norm * bendProfile * uRefract;
     vec2 uvBase = clamp(vUv + refrOffset, 0.002, 0.998);
 
-    // Chromatic dispersion (R/G/B slightly shifted near curved edge)
+    // Optional dispersion (0.0 by default = ZERO rainbow neon artifacts!)
     vec3 sharpRefr;
     vec3 blurRefr;
-    if (uDispersion > 0.0001) {
+    if (uDispersion > 0.0002) {
         vec2 disp = norm * bendProfile * uDispersion;
         sharpRefr = vec3(
             texture2D(uSharpTex, clamp(uvBase + disp, 0.002, 0.998)).r,
@@ -479,46 +486,44 @@ void main() {
             texture2D(uSharpTex, clamp(uvBase - disp, 0.002, 0.998)).b
         );
         blurRefr = vec3(
-            texture2D(uBlurTex, clamp(uvBase + disp * 0.6, 0.002, 0.998)).r,
+            texture2D(uBlurTex, clamp(uvBase + disp * 0.5, 0.002, 0.998)).r,
             texture2D(uBlurTex, uvBase).g,
-            texture2D(uBlurTex, clamp(uvBase - disp * 0.6, 0.002, 0.998)).b
+            texture2D(uBlurTex, clamp(uvBase - disp * 0.5, 0.002, 0.998)).b
         );
     } else {
         sharpRefr = texture2D(uSharpTex, uvBase).rgb;
         blurRefr = texture2D(uBlurTex, uvBase).rgb;
     }
 
-    // Mix sharper optical refraction near edges with shared blurred glass interior
-    vec3 glassCol = mix(blurRefr, sharpRefr, (uBgMode == 3) ? 0.72 : (0.28 + bendProfile * 0.45));
+    float sharpMix = (uBgMode == 3) ? 0.78 : (0.14 + bendProfile * 0.42);
+    vec3 glassCol = mix(blurRefr, sharpRefr, sharpMix);
 
-    // Tint slightly for legibility without washing out background refraction
-    vec3 tint = (uBgMode == 1) ? vec3(1.0, 1.0, 1.0) : vec3(0.76, 0.86, 1.0);
+    // Subtle material tint + gentle adaptive scrim
+    vec3 tint = (uBgMode == 1) ? vec3(0.98, 0.99, 1.0) : vec3(0.78, 0.86, 0.96);
     glassCol = mix(glassCol, tint, uOpacity);
-
-    // Subtle dark scrim on busy aurora/optical modes so white text remains razor sharp
-    if (uBgMode != 1) {
-        glassCol *= 0.86;
+    if (uBgMode != 1 && uBgMode != 3) {
+        // Gentle elevation sheen over deep obsidian twilight
+        glassCol += vec3(0.032, 0.042, 0.060);
     }
 
-    // Fresnel specular rim highlight (top-left key light + softer bottom-right bounce)
-    float rim = smoothstep(-3.6, 0.0, bestD) * (1.0 - smoothstep(0.0, 1.4, bestD));
-    float keyLight = max(0.0, dot(norm, normalize(vec2(-0.62, 0.78))));
-    float bounceLight = max(0.0, dot(norm, normalize(vec2(0.60, -0.78))));
-    float spec = rim * (0.26 + 0.85 * pow(keyLight, 2.2) + 0.40 * pow(bounceLight, 3.0)) * uHighlight;
-    glassCol += vec3(1.0) * spec;
+    // Whisper-thin DIRECTIONAL Fresnel specular glint (top-left key light ONLY — NO uniform border!)
+    float rim = smoothstep(-2.4, -0.3, bestD) * (1.0 - smoothstep(-0.3, 0.6, bestD));
+    float keyLight = max(0.0, dot(norm, normalize(vec2(-0.48, 0.88))));
+    float bounceLight = max(0.0, dot(norm, normalize(vec2(0.55, -0.84))));
+    float spec = rim * (0.04 + 0.58 * pow(keyLight, 2.8) + 0.16 * pow(bounceLight, 3.8)) * uHighlight;
+    glassCol += vec3(0.96, 0.98, 1.0) * spec;
 
-    // Inner sheen across the curved bevel
-    glassCol += vec3(1.0) * bendProfile * (0.06 + 0.08 * keyLight) * uHighlight;
+    // Subtle inner bevel refraction luminance
+    glassCol += vec3(1.0) * bendProfile * (0.025 + 0.065 * keyLight) * uHighlight;
 
-    // Interactive touch optical ripple
+    // Soft interactive touch sheen
     if (uTouch.z > 0.01) {
         float td = length(px - uTouch.xy);
-        float glow = exp(-td * 0.018) * 0.20 * uTouch.z;
-        glassCol += vec3(0.85, 0.95, 1.0) * glow;
+        float glow = exp(-td * 0.020) * 0.14 * uTouch.z;
+        glassCol += vec3(0.92, 0.96, 1.0) * glow;
     }
 
-    // Crisp anti-aliased edge mask
-    float mask = 1.0 - smoothstep(-0.8, 1.2, bestD);
+    float mask = 1.0 - smoothstep(-0.8, 0.9, bestD);
     gl_FragColor = vec4(mix(bg, clamp(glassCol, 0.0, 1.0), mask), 1.0);
 }
 """

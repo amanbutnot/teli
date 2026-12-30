@@ -1,0 +1,8 @@
+=== SESSION 06.5 FINAL PER-THEME MEMORY (Vivo 1609, KB) ===
+material3_expressive     | TOTAL= 59195 | Native= 15054 | Dalvik= 4638 | EGL= 4800 | GL= 26552
+liquid_glass             | TOTAL= 61215 | Native= 15618 | Dalvik= 4735 | EGL= 4800 | GL= 27508
+nothing_os               | TOTAL= 58327 | Native= 15734 | Dalvik= 2263 | EGL= 4200 | GL= 27672
+neo_brutalism            | TOTAL= 60619 | Native= 16110 | Dalvik= 2371 | EGL= 4800 | GL= 28832
+retro_terminal           | TOTAL= 60943 | Native= 16302 | Dalvik= 2491 | EGL= 4800 | GL= 28832
+minimal_monochrome       | TOTAL= 60513 | Native= 16413 | Dalvik= 2527 | EGL= 4200 | GL= 28832
+maximalism               | TOTAL= 60549 | Native= 16153 | Dalvik= 2271 | EGL= 4800 | GL= 28832

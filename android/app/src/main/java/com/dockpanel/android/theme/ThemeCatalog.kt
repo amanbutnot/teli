@@ -110,35 +110,35 @@ object ThemeCatalog {
         isLightTheme = true
     )
 
-    // 2. Real Liquid Glass — OpenGL ES 2.0 SDF Refraction + Shared Separable Blur + Fresnel Specular
+    // 2. Real Liquid Glass — Refined macOS Tahoe-inspired optical elegance (zero neon borders, dispersion off by default!)
     val liquidGlass = ThemeTokens(
         id = LIQUID_GLASS_ID,
         baseId = LIQUID_GLASS_ID,
         name = "Liquid Glass",
         style = "liquid_glass",
-        variant = "balanced",
-        background = 0x00000000, // Transparent so GLSL LiquidGlassView renders live beneath!
-        surface = 0x22FFFFFF,
-        surfaceElevated = 0x33FFFFFF,
-        surfaceAccent = 0x3888D4FF,
+        variant = "twilight",
+        background = 0x00000000,
+        surface = 0x16FFFFFF,
+        surfaceElevated = 0x26FFFFFF,
+        surfaceAccent = 0x2AFFFFFF,
         textPrimary = 0xFFFFFFFF.toInt(),
-        textSecondary = 0xDDF0F6FF.toInt(),
-        textMuted = 0xAAD8E6F8.toInt(),
-        accent = 0xFF8BE9FD.toInt(),
-        accentSecondary = 0xFFD5B8FF.toInt(),
-        success = 0xFF7FFFD4.toInt(),
-        warning = 0xFFFFD87A.toInt(),
-        error = 0xFFFF8F9B.toInt(),
-        border = 0x55FFFFFF,
+        textSecondary = 0xD8EEF4FA.toInt(),
+        textMuted = 0xA4CBD6E2.toInt(),
+        accent = 0xFFE6F0FA.toInt(),
+        accentSecondary = 0xFFB8CBE0.toInt(),
+        success = 0xFF8BE2C3.toInt(),
+        warning = 0xFFF7CE82.toInt(),
+        error = 0xFFF29AA2.toInt(),
+        border = 0x28FFFFFF,
         navBackground = 0x00000000,
-        navActive = 0x44FFFFFF,
-        navInactive = 0xB8FFFFFF.toInt(),
+        navActive = 0x2EFFFFFF,
+        navInactive = 0xA8E0E8F2.toInt(),
         cardCornerRadiusDp = 22f,
         buttonCornerRadiusDp = 18f,
-        borderWidthDp = 0f, // Rim highlight is computed optically in GLSL!
-        outerPaddingDp = 10f,
-        widgetSpacingDp = 8f,
-        widgetPaddingDp = 11f,
+        borderWidthDp = 0f,
+        outerPaddingDp = 12f,
+        widgetSpacingDp = 10f,
+        widgetPaddingDp = 12f,
         showCardBorders = false,
         useTonalSurfaces = true,
         dotGridOverlay = false,
@@ -149,49 +149,58 @@ object ThemeCatalog {
         monoFamily = "monospace",
         animationDurationMs = 220,
         glassEnabled = true,
-        glassBackground = "flowing_aurora",
+        glassBackground = "twilight_silk",
         glassQuality = "balanced",
-        glassRefraction = 0.045f,
-        glassBlur = 1.6f,
-        glassThickness = 0.36f,
-        glassDispersion = 0.011f,
-        glassHighlight = 0.78f,
-        glassOpacity = 0.20f
+        glassRefraction = 0.028f,
+        glassBlur = 1.9f,
+        glassThickness = 0.28f,
+        glassDispersion = 0.0f, // Zero rainbow neon artifacts in production!
+        glassHighlight = 0.56f,
+        glassOpacity = 0.14f
     )
 
     val liquidGlassHigh = liquidGlass.copy(
         id = GLASS_HIGH_ID,
-        name = "Liquid Glass (High)",
-        variant = "high",
+        name = "Liquid Glass (Alpine Light)",
+        variant = "alpine_mist",
+        glassBackground = "alpine_mist",
         glassQuality = "high",
-        glassRefraction = 0.055f,
-        glassBlur = 2.0f,
-        glassDispersion = 0.018f,
-        glassHighlight = 0.88f
+        glassRefraction = 0.032f,
+        glassBlur = 2.1f,
+        glassDispersion = 0.0f,
+        glassHighlight = 0.68f,
+        glassOpacity = 0.22f,
+        textPrimary = 0xFF0E141C.toInt(),
+        textSecondary = 0xFF334150.toInt(),
+        textMuted = 0xFF5A6878.toInt(),
+        navActive = 0x330E141C.toInt(),
+        navInactive = 0x991C2630.toInt(),
+        isLightTheme = true
     )
 
     val liquidGlassEco = liquidGlass.copy(
         id = GLASS_ECO_ID,
-        name = "Liquid Glass (Eco)",
+        name = "Liquid Glass (Eco Dusk)",
         variant = "eco",
+        glassBackground = "sunset_prism",
         glassQuality = "eco",
-        glassRefraction = 0.032f,
-        glassBlur = 1.1f,
+        glassRefraction = 0.022f,
+        glassBlur = 1.4f,
         glassDispersion = 0.0f,
-        glassHighlight = 0.58f
+        glassHighlight = 0.42f
     )
 
     val liquidGlassOpticalTest = liquidGlass.copy(
         id = GLASS_OPTICAL_TEST_ID,
-        name = "Liquid Glass (Optical Test)",
+        name = "Liquid Glass (Diagnostic Grid)",
         variant = "optical_test",
         glassBackground = "optical_grid",
         glassQuality = "high",
-        glassRefraction = 0.068f,
-        glassBlur = 0.65f, // Low blur so grid bending is unmistakably visible!
-        glassDispersion = 0.022f,
-        glassHighlight = 0.90f,
-        glassOpacity = 0.14f
+        glassRefraction = 0.060f,
+        glassBlur = 0.55f,
+        glassDispersion = 0.016f, // Enabled ONLY in developer optical test mode
+        glassHighlight = 0.78f,
+        glassOpacity = 0.10f
     )
 
     // 3. Nothing OS — Industrial Dot-Matrix instrumentation with signature red accent

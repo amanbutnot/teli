@@ -46,7 +46,7 @@ struct ContentView: View {
                         Text(client.snapshot?.connected == true ? "Vivo 1609" : (client.coreReachable ? "Core Ready" : "Offline"))
                             .font(.caption.weight(.semibold))
                     }
-                    Text("Studio v0.6.0 • Core v\(client.snapshot?.coreVersion ?? "—")")
+                    Text("Studio v0.6.1 • Core v\(client.snapshot?.coreVersion ?? "—")")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                 }

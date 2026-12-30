@@ -1,0 +1,3 @@
+beaac42dab221ff54fe7ab5aeb9a2357ba36723fd9eb6e862273b468a3782422  releases/DockPanel-Android.apk
+d6d178a938788d52a68a78353643e20c462378f1fe35d4b502e0bca8d7975105  releases/DockPanel-Studio.app/Contents/MacOS/DockPanelStudio
+99c07aadadb84fd5f29a5d84ebcd489b61e9205683e85591ecdc31020ef920be  releases/DockPanel-Studio.app/Contents/Resources/dockpanel-core

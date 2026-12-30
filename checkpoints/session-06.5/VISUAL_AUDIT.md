@@ -1,0 +1,14 @@
+# Session 06 Visual Audit (Brutal Self-Critique)
+
+Inspecting the actual Session 6 Vivo 1609 screenshots (`checkpoints/session-06/screenshots/01`–`14`):
+
+| Theme | What Looked Generic / Broken in S6 | Fix in Session 06.5 |
+|---|---|---|
+| **ALL 7 themes** | Every theme used the **exact same 5-card bento grid** (`CPU 6×3 \| MEM 6×3`, `GPU 4×3 \| NET 4×3 \| TMP 4×3`) and exact same header/number/chart anatomy | Build **7 completely bespoke, art-directed `640×360 dp` System Overview compositions** (`ThemeOverviewRenderer.kt`) with zero shared bento-box template |
+| **Liquid Glass** | Loud neon cyan-magenta aurora competed with content; **every card had glass** with **thick glowing white/rainbow RGB borders**; looked like cheap transparent plastic | Calm twilight-slate muted atmospheric backdrop; **dispersion `0.0` by default**; metrics sit cleanly over the canvas with restraint; **only focused surfaces + the floating bottom navigation capsule** use whisper-thin optical glass with top-edge Fresnel glint only |
+| **Material 3 Expressive** | Still looked like 5 rounded pastel boxes; zero shape contrast, zero clock integration | Asymmetric expressive poster: giant soft stadium/circle CPU hero + integrated tonal clock pill + tactile stacked capsule Memory + circular GPU/Thermal dials + borderless fluid Network wave |
+| **Nothing OS** | Dot-matrix slapped into standard rectangular cards; orange & red mixed everywhere; looked noisy | True physical instrument layout: giant **circular dotted radial CPU dial** + tight 10-core dotted matrix + stark circular **MEM** & **TMP** dials + clean industrial `GPU`/`NET` strip + **single `#D71921` red interrupt dot** |
+| **Neo Brutalism** | Outlines + shadows pasted onto the same 5 rounded boxes | Full-bleed asymmetric **editorial zine poster**: massive black CPU slab, bold black ticker bar, chunky stacked lavender Memory block, tilted micro-badges, punchy hard-shadow GPU/TMP blocks, bold bottom tab strip |
+| **Retro Terminal** | 5 separate floating boxes with corner ticks (felt like a card dashboard tinted green) | **One unified VT100/`htop` terminal screen**: single top `uname`/`uptime`/`load` status bar, aligned ASCII `[||||||||....]` meters, dual-column `c00..c09` core table, ASCII block sparkline, and `F1..F5` function-key command bar |
+| **Minimal Monochrome** | Just the same 5 cards with borders erased | **Swiss/Braun architectural calm**: commanding light-weight clock (`23:12`), single thin vertical hairline rule, massive airy CPU figure + whisper-thin hairline sparkline, clean tabular bottom rail (`MEM`, `GPU`, `NET`, `TMP`), pure text nav |
+| **Maximalism** | 5 colored boxes over polka-dot blue wallpaper | **Composed editorial poster spread**: bold layered diagonal planes, giant cream display focal numeral, one intentional checkerboard graphic band + geometric `M4` stamp, high-contrast ink data strips |

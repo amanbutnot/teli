@@ -1,0 +1,25 @@
+{
+  "session": "06.5",
+  "version": "0.6.1",
+  "android": {
+    "versionCode": 7,
+    "versionName": "0.6.1",
+    "apkPath": "releases/DockPanel-Android.apk",
+    "apkBytes": 1184530,
+    "minSdk": 23,
+    "targetSdk": 35,
+    "coldStartMs": 571,
+    "coldStartWaitMs": 620,
+    "pssKb": {
+      "material3_expressive": 59195,
+      "liquid_glass_tahoe": 61215,
+      "nothing_os": 58327,
+      "neo_brutalism": 60619,
+      "retro_terminal": 60943,
+      "minimal_monochrome": 60513,
+      "maximalism": 60549
+    }
+  },
+  "core": { "version": "0.6.0" },
+  "studio": { "version": "0.6.1", "buildNumber": "7", "swiftBuildTimeSec": 9.19 }
+}

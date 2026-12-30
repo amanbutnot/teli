@@ -20,6 +20,7 @@ import com.dockpanel.android.layout.PageConfig
 import com.dockpanel.android.render.AnimationScheduler
 import com.dockpanel.android.render.PerfTracker
 import com.dockpanel.android.render.Primitives
+import com.dockpanel.android.render.ThemeOverviewRenderer
 import com.dockpanel.android.render.Typography
 import com.dockpanel.android.theme.ThemeResolver
 import com.dockpanel.android.theme.ThemeTokens
@@ -52,6 +53,7 @@ class DashboardView(
     private val layoutEngine = LayoutEngine(density)
     private val primitives = Primitives(density)
     private val typography = Typography(density)
+    private val overviewRenderer = ThemeOverviewRenderer(density)
     val perf = PerfTracker()
     private val themeResolver = ThemeResolver()
     private val anim = AnimationScheduler(this)
@@ -106,7 +108,7 @@ class DashboardView(
     private val clockTickRunnable = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
-            val hasClock = pageWidgets.any { it.widgetConfig.type == "system_clock" }
+            val hasClock = pageWidgets.any { it.widgetConfig.type == "system_clock" } || useBespokeOverview()
             if (hasClock) {
                 invalidate()
             }
@@ -270,9 +272,19 @@ class DashboardView(
         perf.recordLayoutNs(SystemClock.elapsedRealtimeNanos() - t0)
     }
 
+    private fun useBespokeOverview(): Boolean {
+        val p = currentPage() ?: return false
+        return p.id == "system" && width >= height && width > 0 && height > 0
+    }
+
     private fun notifyGlassHost(theme: ThemeTokens, computed: ComputedBounds) {
         if (!theme.glassEnabled) {
             hostCallbacks.onGlassSurfaceUpdate(theme, emptyList(), FloatArray(0), width.toFloat(), height.toFloat())
+            return
+        }
+        if (useBespokeOverview()) {
+            overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), computed.navBar, theme)
+            hostCallbacks.onGlassSurfaceUpdate(theme, ArrayList(overviewRenderer.glassRects), overviewRenderer.glassRadii.toFloatArray(), width.toFloat(), height.toFloat())
             return
         }
         val rects = ArrayList<RectF>(pageWidgets.size + 1)
@@ -285,8 +297,9 @@ class DashboardView(
                 radii.add(renderCtx.dp(wt.cardCornerRadiusDp))
             }
         }
-        // Floating refractive glass pill bar for bottom navigation
-        rects.add(RectF(renderCtx.dp(10f), computed.navBar.top + renderCtx.dp(4f), width - renderCtx.dp(10f), computed.navBar.bottom - renderCtx.dp(4f)))
+        val navCapW = kotlin.math.min(width - renderCtx.dp(32f), renderCtx.dp(460f))
+        val navCx = width * 0.5f
+        rects.add(RectF(navCx - navCapW * 0.5f, computed.navBar.top + renderCtx.dp(3f), navCx + navCapW * 0.5f, computed.navBar.bottom - renderCtx.dp(5f)))
         radii.add(renderCtx.dp(20f))
         hostCallbacks.onGlassSurfaceUpdate(theme, rects, radii.toFloatArray(), width.toFloat(), height.toFloat())
     }
@@ -318,32 +331,47 @@ class DashboardView(
             canvas.drawColor(0x00000000, android.graphics.PorterDuff.Mode.CLEAR)
         } else {
             canvas.drawColor(baseTheme.background)
-            primitives.drawBackgroundDecorations(canvas, width.toFloat(), height.toFloat(), baseTheme)
+            if (!useBespokeOverview()) {
+                primitives.drawBackgroundDecorations(canvas, width.toFloat(), height.toFloat(), baseTheme)
+            }
         }
 
-        drawStatusBar(canvas, bounds.statusBar, baseTheme, page)
+        val hideStatusBar = useBespokeOverview() && (baseTheme.style == "retro_terminal" || baseTheme.style == "minimal" || baseTheme.style == "liquid_glass")
+        if (!hideStatusBar) {
+            drawStatusBar(canvas, bounds.statusBar, baseTheme, page)
+        }
 
-        val ws = buildWidgetState()
-        if (ws != null) {
-            val translated = pageOffsetPx != 0f
-            if (translated) {
-                canvas.save()
-                canvas.clipRect(0f, bounds.statusBar.bottom, width.toFloat(), bounds.navBar.top)
-                canvas.translate(pageOffsetPx, 0f)
+        if (useBespokeOverview()) {
+            overviewRenderer.updateMetrics(dashboardState, config.reducedMotion)
+            if (overviewRenderer.stepAnimations()) onRequestSmoothFrame()
+            if (baseTheme.glassEnabled) {
+                overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), bounds.navBar, baseTheme)
             }
+            val topY = if (hideStatusBar) renderCtx.dp(10f) else bounds.statusBar.bottom
+            overviewRenderer.render(canvas, primitives, typography, baseTheme, dashboardState, width.toFloat(), height.toFloat(), topY, bounds.navBar.top)
+        } else {
+            val ws = buildWidgetState()
+            if (ws != null) {
+                val translated = pageOffsetPx != 0f
+                if (translated) {
+                    canvas.save()
+                    canvas.clipRect(0f, bounds.statusBar.bottom, width.toFloat(), bounds.navBar.top)
+                    canvas.translate(pageOffsetPx, 0f)
+                }
 
-            for (inst in pageWidgets) {
-                val wTheme = themeResolver.resolveForWidget(
-                    page.id,
-                    page.themeOverrides,
-                    inst.widgetConfig.id,
-                    inst.widgetConfig.themeOverrides
-                )
-                inst.onDraw(canvas, renderCtx, wTheme, ws)
-            }
+                for (inst in pageWidgets) {
+                    val wTheme = themeResolver.resolveForWidget(
+                        page.id,
+                        page.themeOverrides,
+                        inst.widgetConfig.id,
+                        inst.widgetConfig.themeOverrides
+                    )
+                    inst.onDraw(canvas, renderCtx, wTheme, ws)
+                }
 
-            if (translated) {
-                canvas.restore()
+                if (translated) {
+                    canvas.restore()
+                }
             }
         }
 
@@ -428,14 +456,17 @@ class DashboardView(
 
         val primaries = config.primaryPages()
         if (primaries.isEmpty()) return
-        val tabW = rect.width() / primaries.size
+        // Constrain Liquid Glass floating nav capsule width cleanly to match GL lens!
+        val navLeft = if (theme.glassEnabled) (width - kotlin.math.min(width - renderCtx.dp(32f), renderCtx.dp(460f))) * 0.5f else rect.left
+        val navRight = if (theme.glassEnabled) width - navLeft else rect.right
+        val tabW = (navRight - navLeft) / primaries.size
         val activePageId = currentPage()?.id
 
         while (navHitRects.size < primaries.size) navHitRects.add(RectF())
 
         for (i in primaries.indices) {
             val p = primaries[i]
-            val l = rect.left + i * tabW
+            val l = navLeft + i * tabW
             val r = l + tabW
             val hit = navHitRects[i]
             hit.set(l, rect.top, r, rect.bottom)
@@ -497,13 +528,13 @@ class DashboardView(
                 theme.navStyle == "maximal_blocks" && isActive -> 0xFF0B0B10.toInt()
                 theme.navStyle == "brutal_tabs" && isActive -> 0xFF000000.toInt()
                 theme.navStyle == "pill_bar" && isActive -> if (theme.isLightTheme) theme.textPrimary else theme.accent
-                theme.navStyle == "glass_bar" && isActive -> 0xFFFFFFFF.toInt()
+                theme.navStyle == "glass_bar" && isActive -> if (theme.isLightTheme) theme.textPrimary else 0xFFFFFFFF.toInt()
                 isActive -> theme.textPrimary
                 else -> theme.navInactive
             }
             val compact = config.nav.compact || !config.nav.showLabels
             if (theme.navStyle == "terminal_cmd") {
-                val cmd = "[${p.title.take(4).uppercase(Locale.US)}]"
+                val cmd = "F${i + 1}:${p.title.take(3).uppercase(Locale.US)}"
                 typography.configure(primitives.textPaint, theme.monoFamily, isActive, 10f, color, Paint.Align.CENTER)
                 canvas.drawText(cmd, cx, typography.baselineY(hit.centerY(), primitives.textPaint), primitives.textPaint)
             } else if (theme.navStyle == "minimal_text") {
@@ -626,6 +657,15 @@ class DashboardView(
                     cw.onTouch(event, renderCtx, ws)
                     claimedWidget = null
                     return true
+                }
+
+                if (event.actionMasked == MotionEvent.ACTION_UP && !isSwipingPage && useBespokeOverview()) {
+                    val dest = overviewRenderer.hitTest(x, y)
+                    if (dest != null) {
+                        onHaptic(false)
+                        navigateToPage(dest, animate = true)
+                        return true
+                    }
                 }
 
                 if (event.actionMasked == MotionEvent.ACTION_UP && !isSwipingPage && statusDiagRect.contains(downX, downY) && statusDiagRect.contains(x, y)) {
