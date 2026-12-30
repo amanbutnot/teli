@@ -67,7 +67,7 @@ final class LiveDisplayEngine: NSObject, ObservableObject {
 
     func requestAccessibility() {
         // Officially prompts macOS & registers DockPanel-Studio.app inside Privacy & Security -> Accessibility
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        let opts = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(opts)
         if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(u)
