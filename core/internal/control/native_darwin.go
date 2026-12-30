@@ -171,3 +171,11 @@ func OpenURL(url string) error {
 	}
 	return nil
 }
+
+func MacIdleSeconds() float64 {
+	v := float64(C.dp_mac_idle_seconds())
+	if v < 0 {
+		return 0
+	}
+	return v
+}

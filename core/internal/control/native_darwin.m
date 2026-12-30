@@ -350,3 +350,10 @@ int dp_open_url(const char* urlStr) {
         return [[NSWorkspace sharedWorkspace] openURL:url] ? 0 : -1;
     }
 }
+
+double dp_mac_idle_seconds(void) {
+    return CGEventSourceSecondsSinceLastEventType(
+        kCGEventSourceStateCombinedSessionState,
+        kCGAnyInputEventType
+    );
+}

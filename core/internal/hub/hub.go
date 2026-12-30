@@ -16,6 +16,7 @@ import (
 
 	"dockpanel/core/internal/actions"
 	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/ambient"
 	"dockpanel/core/internal/assets"
 	"dockpanel/core/internal/control"
 	"dockpanel/core/internal/dashboard"
@@ -26,7 +27,7 @@ import (
 )
 
 const (
-	CoreVersion         = "0.6.0"
+	CoreVersion         = "0.7.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -207,6 +208,7 @@ type Hub struct {
 	actionsEng    *actions.Engine
 	profilesStore *profiles.Store
 	assetsMgr     *assets.Manager
+	ambientMgr    *ambient.Manager
 	tpEvents      atomic.Int64
 	tpLastProcUs  atomic.Int64
 	tpPermErrors  atomic.Int64
@@ -232,6 +234,7 @@ func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
 		dashCfgPath:   cfgPath,
 		profilesStore: profiles.NewStore(profiles.DefaultPath()),
 		assetsMgr:     assets.NewManager(assets.DefaultDir()),
+		ambientMgr:    ambient.NewManager(ambient.DefaultPath()),
 		events:        make([]EventEntry, 0, MaxEventLogEntries),
 	}
 	h.actionsEng = actions.NewEngine(
@@ -683,6 +686,13 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 		c.mu.Unlock()
 		h.logEvent("in", "metrics_subscribe", fmt.Sprintf("topics=%v maxPts=%d", sub.Topics, sub.MaxPoints))
 		h.pushMetricsToActive()
+
+	case protocol.TypeScreensaverState:
+		var st ambient.State
+		if err := json.Unmarshal(env.Payload, &st); err == nil {
+			st.MacIdleSec = control.MacIdleSeconds()
+			h.ambientMgr.UpdateState(st)
+		}
 
 	case protocol.TypeAck:
 		// Recorded quietly.
@@ -1412,6 +1422,107 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	})
 
+	mux.HandleFunc("/api/screensavers", func(w http.ResponseWriter, r *http.Request) {
+		st := h.ambientMgr.GetState()
+		st.MacIdleSec = control.MacIdleSeconds()
+		writeJSON(w, http.StatusOK, map[string]any{
+			"catalog": ambient.Catalog,
+			"config":  h.ambientMgr.GetConfig(),
+			"state":   st,
+		})
+	})
+
+	mux.HandleFunc("/api/screensavers/start", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID      string `json:"id"`
+			Variant string `json:"variant"`
+			Overlay string `json:"overlay"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		cfg := h.ambientMgr.GetConfig()
+		if body.ID != "" {
+			if !ambient.IsValidID(body.ID) {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "unknown screensaver id"})
+				return
+			}
+			cfg.ActiveID = body.ID
+		}
+		if body.Variant != "" {
+			cfg.ActiveVariant = body.Variant
+		}
+		if body.Overlay != "" {
+			cfg.OverlayMode = body.Overlay
+		}
+		_ = h.ambientMgr.UpdateConfig(cfg)
+		h.sendScreensaverCmd(map[string]any{
+			"cmd":     "start",
+			"id":      cfg.ActiveID,
+			"variant": cfg.ActiveVariant,
+			"overlay": cfg.OverlayMode,
+			"quality": cfg.QualityProfile,
+			"greeting": cfg.CustomGreeting,
+			"seed":    cfg.GenArtSeed,
+		})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "id": cfg.ActiveID, "variant": cfg.ActiveVariant})
+	})
+
+	mux.HandleFunc("/api/screensavers/stop", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		h.sendScreensaverCmd(map[string]any{"cmd": "stop"})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	})
+
+	mux.HandleFunc("/api/screensavers/step", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Dir string `json:"dir"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		if body.Dir != "prev" {
+			body.Dir = "next"
+		}
+		h.sendScreensaverCmd(map[string]any{"cmd": body.Dir})
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dir": body.Dir})
+	})
+
+	mux.HandleFunc("/api/screensavers/config", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var cfg ambient.Config
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if err := h.ambientMgr.UpdateConfig(cfg); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.mu.RLock()
+		c := h.active
+		h.mu.RUnlock()
+		if c != nil {
+			if raw, err := protocol.Encode(protocol.TypeScreensaverCfg, h.nextReqID("amb"), "", cfg); err == nil {
+				c.enqueuePriority(raw)
+			}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg})
+	})
+
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
@@ -1485,6 +1596,18 @@ func (h *Hub) applyAndSyncConfig(cfg dashboard.Config) error {
 	}
 	h.logEvent("out", "config_sync", fmt.Sprintf("rev=%d theme=%s page=%s orient=%s", cfg.Revision, cfg.ActiveThemeID, cfg.ActivePageID, cfg.OrientationMode))
 	return nil
+}
+
+func (h *Hub) sendScreensaverCmd(payload map[string]any) {
+	h.mu.RLock()
+	c := h.active
+	h.mu.RUnlock()
+	if c == nil {
+		return
+	}
+	if raw, err := protocol.Encode(protocol.TypeScreensaverCmd, h.nextReqID("sav"), "", payload); err == nil {
+		c.enqueuePriority(raw)
+	}
 }
 
 func (h *Hub) sendCurrentConfig(c *clientConn) {

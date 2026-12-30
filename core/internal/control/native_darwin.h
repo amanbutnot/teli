@@ -38,6 +38,9 @@ int dp_app_is_running(const char* app_name);
 int dp_app_launch(const char* path_or_name);
 int dp_open_url(const char* url);
 
+// Returns elapsed seconds since any keyboard/mouse/scroll HID event (public CoreGraphics API).
+double dp_mac_idle_seconds(void);
+
 #ifdef __cplusplus
 }
 #endif

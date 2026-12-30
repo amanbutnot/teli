@@ -1,0 +1,6 @@
+# Session 07 — Screensaver Art Direction
+
+Visual cohesion rules applied across all 16 screensavers (verified in [16-screensaver-contact-sheet.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/screenshots/16-screensaver-contact-sheet.png)):
+- **Calm desk-stand restraint:** Dark, low-glare backgrounds for night/ambient use (`flip_clock/black`, `aurora`, `earth`, `liquid_metal`, `dot_matrix_clock`, `constellations`, `pixel_world`, `kinetic_sculpture`), paired with purposeful editorial light options (`flip_clock/ivory`, `zen_garden/warm_sand`, `generative_art/editorial`).
+- **Distinct visual silhouette per saver:** Zero recycled templates; every saver occupies a unique spatial rhythm — cursive horizontal sweep, 4-card clock grid, centered 3D sculpture, layered horizon curtains, falling columns, concentric raked rings, orbital globe, vortex swirl, bouncing emblem, triangulated constellation mesh, flat-shaded night skyline, interlocking gimbal rings, radial spectrum, full-bleed refractive droplets, 5×7 LED matrix, and cream-paper harmonograph.
+- **Legible from 40–80 cm:** Primary clocks (`flip_clock`, `dot_matrix_clock`) and hero forms span 55–75% of the `640×360 dp` viewport with crisp negative space.

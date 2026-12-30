@@ -65,7 +65,9 @@ class ConnectionManager(
     private val onStateChanged: (DashboardState) -> Unit,
     private val onConfigSync: (JSONObject) -> ConfigSyncResult = { ConfigSyncResult(false, 0, "not handled", false, 0) },
     private val onNavigate: (String) -> Unit = {},
-    private val onThemeUpdate: (String) -> Unit = {}
+    private val onThemeUpdate: (String) -> Unit = {},
+    private val onScreensaverCmd: (JSONObject) -> Unit = {},
+    private val onScreensaverConfig: (JSONObject) -> Unit = {}
 ) {
     data class ConfigSyncResult(
         val ok: Boolean,
@@ -169,6 +171,19 @@ class ConnectionManager(
 
     fun updateRenderFps(fps: Double) {
         synchronized(lock) { renderFps = fps }
+    }
+
+    fun sendScreensaverState(active: Boolean, state: String, id: String, variant: String, fps: Double, frameMs: Float, tempC: Float, thermalGuard: Boolean) {
+        val p = JSONObject()
+            .put("active", active)
+            .put("state", state)
+            .put("currentId", id)
+            .put("currentVariant", variant)
+            .put("measuredFps", fps)
+            .put("frameTimeMs", frameMs.toDouble())
+            .put("batteryTempC", tempC.toDouble())
+            .put("thermalGuard", thermalGuard)
+        priorityQueue.offer(Protocol.encode("screensaver_state", nextId("sst"), "", p))
     }
 
     fun triggerPing() {
@@ -471,6 +486,14 @@ class ConnectionManager(
                 Protocol.TYPE_CONTROL_STATE -> {
                     val cs = ControlStateSnapshot.parse(payload)
                     synchronized(lock) { latestControlState = cs }
+                }
+
+                "screensaver_cmd" -> {
+                    mainHandler.post { onScreensaverCmd(payload) }
+                }
+
+                "screensaver_config" -> {
+                    mainHandler.post { onScreensaverConfig(payload) }
                 }
 
                 else -> {

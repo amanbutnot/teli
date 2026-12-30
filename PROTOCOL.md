@@ -94,14 +94,16 @@ Every JSON message shares a flat, low-overhead envelope:
 - **`control_state` (Mac → Android, 1s/on-change):** `{ "audio": { "volumePct": 63, "muted": false, "deviceName": "..." }, "accessibilityOk": false, "apps": [{ "name": "Finder", "installed": true, "running": true }] }`
 - **`touchpad_event` (Android → Mac, low-latency lane):** `{ "kind": "move|scroll|btn_down|btn_up|click|cancel", "dx": 4.2, "dy": -1.5, "button": 0, "count": 1, "seq": 12 }`
 
-## Planned Message Types (Sessions 5–11)
-- `metrics_subscribe` / `metrics_frame` / `metrics_delta`
-- `config_sync` / `config_ack`
-- `theme_update` / `screensaver_cmd`
+## Session 7 Message Types (Implemented — `v0.7.0`)
+- **`screensaver_cmd` (Mac → Android):** `{ "action": "start|stop|step", "id": "earth", "variant": "cinematic", "quality": "balanced", "overlay": "none", "greeting": "hello", "seed": 42, "delta": 1 }`
+- **`screensaver_cfg` (Mac → Android):** Full validated `ambient.Config` synced automatically on startup and `POST /api/screensavers/config`.
+- **`screensaver_state` (Android → Mac, every 2 s while active + on start/stop):** `{ "active": true, "state": "SCREENSAVER_ACTIVE", "currentId": "earth", "currentVariant": "cinematic", "measuredFps": 62.2, "frameTimeMs": 1.7, "batteryTempC": 25.0, "thermalGuard": false }`. Go Core enriches responses with live `macIdleSec`.
+- **Authenticated Studio REST endpoints (`X-DockPanel-Token` required for POST):** `GET /api/screensavers`, `POST /api/screensavers/start`, `POST /api/screensavers/stop`, `POST /api/screensavers/step`, `POST /api/screensavers/config`.
+
+## Planned Message Types (Sessions 8–11)
 - `media_state` / `media_cmd`
 - `asset_meta` / binary `asset_chunk` / `asset_ack`
 - `notification`
-- `touchpad_event` (compact binary)
 - `automation_event`
 - `mirror_start` / `mirror_stop` / binary `mirror_frame`
 

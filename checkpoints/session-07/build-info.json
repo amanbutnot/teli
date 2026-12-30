@@ -1,0 +1,44 @@
+{
+  "session": "07",
+  "version": "0.7.0",
+  "androidVersionCode": 8,
+  "parentCommit": "d197dfb",
+  "targetAndroid": {
+    "model": "vivo 1609",
+    "serial": "S8GYPJ6599999999",
+    "androidVersion": "6.0",
+    "sdkInt": 23,
+    "resolution": "1280x720",
+    "dpi": 320,
+    "gpu": "Mali-T860"
+  },
+  "targetHost": {
+    "model": "Mac16,10",
+    "chip": "Apple M4 (4P+6E)",
+    "memoryGB": 16,
+    "os": "macOS 26.5.2",
+    "arch": "arm64"
+  },
+  "artifacts": {
+    "androidApk": "releases/DockPanel-Android.apk",
+    "androidApkBytes": 1208827,
+    "macosStudio": "releases/DockPanel-Studio.app",
+    "macosStudioBinBytes": 3832224,
+    "goCoreBin": "core/bin/dockpanel-core",
+    "goCoreBinBytes": 9107042
+  },
+  "metrics": {
+    "coldStartTotalMs": 568,
+    "coldStartWaitMs": 592,
+    "canvasFpsRange": [26.3, 35.1],
+    "glesFpsRange": [26.3, 64.9],
+    "pssRangeMB": [45.2, 64.2],
+    "stopRpcMs": [1.5, 2.0],
+    "smoke32SwitchDurationS": 9.72,
+    "smoke32SwitchPssBeforeKB": 69440,
+    "smoke32SwitchPssAfterKB": 71021,
+    "smoke32SwitchEglBeforeKB": 4800,
+    "smoke32SwitchEglAfterKB": 4200,
+    "batteryTempRangeC": [25.0, 26.0]
+  }
+}

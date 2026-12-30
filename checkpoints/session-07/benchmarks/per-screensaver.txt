@@ -1,0 +1,18 @@
+=== SESSION 07 PER-SCREENSAVER BENCHMARK (Vivo 1609 Mali-T860) ===
+hello              | FPS= 27.3 | ms=  0.0 | PSS= 45.2MB | EGL= 4.1MB | GL=16.9MB | T=25.0C | png=60KB
+flip_clock         | FPS= 32.4 | ms=  0.0 | PSS= 46.5MB | EGL= 4.1MB | GL=18.8MB | T=25.0C | png=30KB
+liquid_metal       | FPS= 49.5 | ms=  1.6 | PSS= 59.2MB | EGL= 9.4MB | GL=21.6MB | T=25.0C | png=88KB
+aurora             | FPS= 62.0 | ms=  1.1 | PSS= 55.9MB | EGL= 8.8MB | GL=21.6MB | T=25.0C | png=216KB
+digital_rain       | FPS= 29.8 | ms=  0.0 | PSS= 52.7MB | EGL= 4.1MB | GL=21.6MB | T=25.0C | png=132KB
+zen_garden         | FPS= 32.1 | ms=  0.0 | PSS= 59.0MB | EGL= 4.1MB | GL=28.9MB | T=25.0C | png=107KB
+earth              | FPS= 62.2 | ms=  1.7 | PSS= 62.9MB | EGL= 8.8MB | GL=28.9MB | T=25.0C | png=373KB
+fluid_dynamics     | FPS= 64.9 | ms=  1.4 | PSS= 62.8MB | EGL= 8.8MB | GL=28.9MB | T=25.0C | png=398KB
+dvd_bounce         | FPS= 29.9 | ms=  0.0 | PSS= 59.2MB | EGL= 4.7MB | GL=29.5MB | T=25.0C | png=14KB
+constellations     | FPS= 30.0 | ms=  0.0 | PSS= 59.5MB | EGL= 4.7MB | GL=29.5MB | T=25.0C | png=113KB
+pixel_world        | FPS= 29.8 | ms=  0.0 | PSS= 59.6MB | EGL= 4.7MB | GL=29.6MB | T=25.0C | png=7KB
+kinetic_sculpture  | FPS= 30.0 | ms=  0.0 | PSS= 59.6MB | EGL= 4.7MB | GL=29.6MB | T=25.0C | png=66KB
+music_visualizer   | FPS= 28.9 | ms=  0.0 | PSS= 59.5MB | EGL= 4.7MB | GL=29.6MB | T=25.0C | png=62KB
+rain_on_glass      | FPS= 26.3 | ms=  1.7 | PSS= 64.2MB | EGL= 9.4MB | GL=29.6MB | T=25.0C | png=540KB
+dot_matrix_clock   | FPS= 35.1 | ms=  0.0 | PSS= 53.7MB | EGL= 4.7MB | GL=23.8MB | T=25.0C | png=41KB
+generative_art     | FPS= 26.3 | ms=  0.0 | PSS= 58.1MB | EGL= 4.1MB | GL=28.3MB | T=25.0C | png=198KB
+RESTORED: active=False macIdleSec=0.19

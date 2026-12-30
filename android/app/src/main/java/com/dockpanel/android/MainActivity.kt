@@ -6,10 +6,16 @@ import android.content.res.Configuration
 import android.graphics.RectF
 import android.os.Bundle
 import android.os.SystemClock
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import com.dockpanel.android.ambient.AmbientState
+import com.dockpanel.android.ambient.CanvasScreensaverView
+import com.dockpanel.android.ambient.GLScreensaverView
+import com.dockpanel.android.ambient.ScreensaverCatalog
+import com.dockpanel.android.ambient.ScreensaverParams
 import com.dockpanel.android.core.ConfigStore
 import com.dockpanel.android.core.ConnectionManager
 import com.dockpanel.android.core.DeviceInfo
@@ -25,6 +31,38 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
 
     private lateinit var rootContainer: FrameLayout
     private var glassView: LiquidGlassView? = null
+    private var saverCanvasView: CanvasScreensaverView? = null
+    private var saverGLView: GLScreensaverView? = null
+    private var saverParams = ScreensaverParams()
+    private var ambientState = AmbientState.DASHBOARD_ACTIVE
+    private var lastTouchMs = SystemClock.elapsedRealtime()
+    private var savedBrightness = -1f
+    private var latestBatTempC = 0f
+    private var latestCpuLabel = ""
+    private var latestTempLabel = ""
+    private val ambientHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val idleWatchdog = object : Runnable {
+        override fun run() {
+            val now = SystemClock.elapsedRealtime()
+            val idleSec = (now - lastTouchMs) / 1000L
+            if (ambientState == AmbientState.DASHBOARD_ACTIVE && saverParams.idleEnabled && idleSec >= saverParams.idleTimeoutSec) {
+                enterScreensaver(saverParams.id, saverParams.variant)
+            }
+            if (ambientState == AmbientState.SCREENSAVER_ACTIVE) {
+                // Thermal guard: downgrade quality or switch to lightweight clock if Vivo battery gets warm
+                val guard = latestBatTempC >= saverParams.thermalLimitC
+                if (guard) {
+                    enterScreensaver("dot_matrix_clock", "mono")
+                }
+                val fps = if (ScreensaverCatalog.byId(saverParams.id).isGL) (saverGLView?.measuredFps ?: 0.0) else (saverCanvasView?.measuredFps ?: 0.0)
+                val fms = if (ScreensaverCatalog.byId(saverParams.id).isGL) (saverGLView?.lastFrameMs ?: 0f) else 0f
+                if (::connectionManager.isInitialized) {
+                    connectionManager.sendScreensaverState(true, ambientState.name, saverParams.id, saverParams.variant, fps, fms, latestBatTempC, guard)
+                }
+            }
+            ambientHandler.postDelayed(this, 2000L)
+        }
+    }
     private lateinit var dashboardView: DashboardView
     private lateinit var connectionManager: ConnectionManager
     private lateinit var configStore: ConfigStore
@@ -56,6 +94,9 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             prefs = prefs,
             hardware = hw,
             onStateChanged = { state ->
+                latestBatTempC = state.battery.tempC
+                state.metrics?.cpu?.let { if (it.available) latestCpuLabel = String.format(java.util.Locale.US, "CPU %.0f%%", it.totalPct) }
+                state.metrics?.thermal?.let { if (it.sensorsAvailable) latestTempLabel = String.format(java.util.Locale.US, "%.0f°C", it.selectedCelsius) }
                 dashboardView.updateState(state)
             },
             onConfigSync = { payload ->
@@ -67,10 +108,149 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             onThemeUpdate = { themeId ->
                 updateLocalConfig(currentConfig.copy(activeThemeId = themeId))
                 dashboardView.showToast("Theme: ${ThemeCatalog.byId(themeId).name}")
-            }
+            },
+            onScreensaverCmd = { payload -> handleScreensaverCmd(payload) },
+            onScreensaverConfig = { payload -> handleScreensaverConfig(payload) }
         )
         connectionManager.updateOrientation(currentOrientationLabel(resources.configuration))
         connectionManager.start()
+        ambientHandler.postDelayed(idleWatchdog, 2000L)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        lastTouchMs = SystemClock.elapsedRealtime()
+        if (ambientState == AmbientState.SCREENSAVER_ACTIVE && saverGLView?.visibility == View.VISIBLE) {
+            saverGLView?.let { gv ->
+                gv.touchX = (ev.x / gv.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                gv.touchY = (ev.y / gv.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                gv.touchActive = if (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL) 0f else 1f
+            }
+            val meta = ScreensaverCatalog.byId(saverParams.id)
+            if (!meta.interactive && ev.actionMasked == MotionEvent.ACTION_UP && saverParams.exitOnTap) {
+                exitScreensaver()
+                return true
+            }
+            if (meta.interactive && ev.actionMasked == MotionEvent.ACTION_UP && ev.y < 48f * resources.displayMetrics.density) {
+                exitScreensaver()
+                return true
+            }
+        }
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handleScreensaverCmd(payload: JSONObject) {
+        when (payload.optString("cmd", "start")) {
+            "stop" -> exitScreensaver()
+            "next" -> {
+                val n = ScreensaverCatalog.step(saverParams.id, 1)
+                enterScreensaver(n.id, n.defaultVariant)
+            }
+            "prev" -> {
+                val p = ScreensaverCatalog.step(saverParams.id, -1)
+                enterScreensaver(p.id, p.defaultVariant)
+            }
+            else -> {
+                val id = payload.optString("id", saverParams.id)
+                val meta = ScreensaverCatalog.byId(id)
+                val variant = payload.optString("variant", "").ifEmpty { meta.defaultVariant }
+                val overlay = payload.optString("overlay", saverParams.overlay)
+                val quality = payload.optString("quality", saverParams.quality)
+                val greeting = payload.optString("greeting", saverParams.greeting)
+                val seed = payload.optInt("seed", saverParams.seed)
+                saverParams = saverParams.copy(id = meta.id, variant = variant, overlay = overlay, quality = quality, greeting = greeting, seed = seed)
+                enterScreensaver(meta.id, variant)
+            }
+        }
+    }
+
+    private fun handleScreensaverConfig(p: JSONObject) {
+        saverParams = saverParams.copy(
+            id = p.optString("activeId", saverParams.id),
+            variant = p.optString("activeVariant", saverParams.variant),
+            quality = p.optString("qualityProfile", saverParams.quality),
+            overlay = p.optString("overlayMode", saverParams.overlay),
+            greeting = p.optString("customGreeting", saverParams.greeting),
+            seed = p.optInt("genArtSeed", saverParams.seed),
+            idleEnabled = p.optBoolean("idleEnabled", saverParams.idleEnabled),
+            idleTimeoutSec = p.optInt("idleTimeoutSec", saverParams.idleTimeoutSec),
+            nightDim = p.optBoolean("nightDimEnabled", saverParams.nightDim),
+            nightBrightness = p.optDouble("nightBrightness", saverParams.nightBrightness.toDouble()).toFloat(),
+            exitOnTap = p.optBoolean("exitOnTap", saverParams.exitOnTap),
+            thermalWarnC = p.optDouble("thermalWarnC", saverParams.thermalWarnC.toDouble()).toFloat(),
+            thermalLimitC = p.optDouble("thermalLimitC", saverParams.thermalLimitC.toDouble()).toFloat()
+        )
+        if (ambientState == AmbientState.SCREENSAVER_ACTIVE) {
+            enterScreensaver(saverParams.id, saverParams.variant)
+        }
+    }
+
+    private fun enterScreensaver(id: String, variant: String) {
+        val meta = ScreensaverCatalog.byId(id)
+        val effQuality = if (latestBatTempC >= saverParams.thermalWarnC) "eco" else saverParams.quality
+        saverParams = saverParams.copy(id = meta.id, variant = variant)
+        ambientState = AmbientState.SCREENSAVER_ACTIVE
+
+        // Save & optionally dim window brightness (restored cleanly on exit)
+        if (savedBrightness < 0f) savedBrightness = window.attributes.screenBrightness
+        if (saverParams.nightDim) {
+            val lp = window.attributes
+            lp.screenBrightness = saverParams.nightBrightness.coerceIn(0.05f, 1f)
+            window.attributes = lp
+        }
+
+        // Pause dashboard Liquid Glass GL while ambient display runs (prevents dual GL contention)
+        glassView?.onPause()
+        dashboardView.visibility = View.GONE
+
+        if (meta.isGL) {
+            saverCanvasView?.stopLoop()
+            saverCanvasView?.visibility = View.GONE
+            var gv = saverGLView
+            if (gv == null) {
+                gv = GLScreensaverView(this)
+                rootContainer.addView(gv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                saverGLView = gv
+            }
+            gv.select(meta.id, variant, effQuality)
+            gv.visibility = View.VISIBLE
+            gv.onResume()
+        } else {
+            saverGLView?.onPause()
+            saverGLView?.visibility = View.GONE
+            var cv = saverCanvasView
+            if (cv == null) {
+                cv = CanvasScreensaverView(this) { exitScreensaver() }
+                rootContainer.addView(cv, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                saverCanvasView = cv
+            }
+            cv.configure(saverParams.copy(quality = effQuality), latestCpuLabel, latestTempLabel)
+            cv.visibility = View.VISIBLE
+            cv.startLoop()
+        }
+        if (::connectionManager.isInitialized) {
+            connectionManager.sendScreensaverState(true, ambientState.name, meta.id, variant, 0.0, 0f, latestBatTempC, latestBatTempC >= saverParams.thermalLimitC)
+        }
+    }
+
+    private fun exitScreensaver() {
+        if (ambientState == AmbientState.DASHBOARD_ACTIVE) return
+        ambientState = AmbientState.DASHBOARD_ACTIVE
+        lastTouchMs = SystemClock.elapsedRealtime()
+        saverCanvasView?.stopLoop()
+        saverCanvasView?.visibility = View.GONE
+        saverGLView?.onPause()
+        saverGLView?.visibility = View.GONE
+        dashboardView.visibility = View.VISIBLE
+        glassView?.onResume()
+        if (savedBrightness >= -1f && saverParams.nightDim) {
+            val lp = window.attributes
+            lp.screenBrightness = savedBrightness
+            window.attributes = lp
+            savedBrightness = -1f
+        }
+        if (::connectionManager.isInitialized) {
+            connectionManager.sendScreensaverState(false, ambientState.name, saverParams.id, saverParams.variant, 0.0, 0f, latestBatTempC, false)
+        }
     }
 
     private fun handleConfigSync(payload: JSONObject): ConnectionManager.ConfigSyncResult {
@@ -159,6 +339,8 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
     }
 
     override fun onDestroy() {
+        ambientHandler.removeCallbacks(idleWatchdog)
+        saverCanvasView?.stopLoop()
         if (::connectionManager.isInitialized) {
             connectionManager.stop()
         }

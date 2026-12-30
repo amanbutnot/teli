@@ -30,6 +30,9 @@ const (
 	TypeMetricsFrame     = "metrics_frame"
 	TypeControlState     = "control_state"
 	TypeTouchpadEvent    = "touchpad_event"
+	TypeScreensaverCmd   = "screensaver_cmd"
+	TypeScreensaverState = "screensaver_state"
+	TypeScreensaverCfg   = "screensaver_config"
 )
 
 // Envelope is the flat v1 message envelope.

@@ -15,4 +15,6 @@
 8. **Minimal Permissions:**
    - **Android:** `INTERNET` (for `127.0.0.1` WebSocket over ADB reverse) only. No storage, location, camera, contacts, or Play Services permissions.
    - **macOS:** Standard user process, zero admin/sudo privileges. Accessibility is requested only when user explicitly invokes Touchpad/Shortcuts/Media keys.
-9. **Signing Keys & Tokens:** Never committed to version control.
+   - **Mac Idle Detection (Session 07):** Uses public `CGEventSourceSecondsSinceLastEventType` (`kCGAnyInputEventType`) — zero keylogging, zero typed content capture, zero extra permissions required.
+9. **Ambient REST Auth (Session 07):** All mutating screensaver endpoints (`POST /api/screensavers/{start,stop,step,config}`) enforce `X-DockPanel-Token` and CSRF `Origin` rejection.
+10. **Signing Keys & Tokens:** Never committed to version control.
