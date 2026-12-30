@@ -33,8 +33,15 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Metrics | CPU/GPU freq, GPU power, Fan RPM | Unsupported / Permission req | 3 | Honestly labeled (`root` / unsupported SMC) |
 | Metrics | Subscription telemetry (`metrics_subscribe`/`frame`) | Tested on actual device | 3 | Per-page topics, stale/offline state |
 | Studio | System Monitoring & Capability Registry view | Implemented | 3 | Profile selector + optional collector toggles |
-| Control | Action registry, knobs, sliders, macros | Not started | 4 | Session 1 has `ping_mac`/`echo` test stub |
-| Touchpad | Multi-touch low-latency touchpad | Not started | 4 | Planned |
+| Control | Registered action engine (24 defaults, ID-only) | Tested on actual device | 4 | No arbitrary shell strings; dedup & history |
+| Control | Core Audio volume/mute bidirectional sync | Tested on actual device | 4 | Verified `63% -> 42% -> 63%` in 6 ms (`CMF Buds 2 Plus`) |
+| Control | App launcher (`NSWorkspace` + running state) | Tested on actual device | 4 | 9 installed detected, 4 running dots live |
+| Control | Macros (`Dev Workspace`, `Game Dev`, `Focus`) | Implemented | 4 | Recursion guard & step engine unit-tested |
+| Control | Keyboard shortcuts, media keys, lock/sleep | Implemented (AX req) | 4 | Awaits macOS Accessibility permission grant |
+| Touchpad | Dedicated full-screen relative touchpad | Tested on actual device | 4 | `53 µs` server proc; awaits AX permission for cursor |
+| Animation | Smooth retargeting metric animations | Tested on actual device | 4 | `AnimatedMetric.kt`, 30 FPS cap, idle-free |
+| Security | CSRF `Origin` header rejection (`HTTP 403`) | Tested on actual device | 4 | Enforced on both `/api/*` and `/ws` |
+| Studio | Actions, Touchpad, Permissions & RTT percentiles | Implemented | 4 | Open Accessibility Settings shortcut included |
 | Studio | Native SwiftUI macOS 26 app shell & MenuBarExtra | Implemented | 1 | ARM64 `.app` built, launched, polling Core live |
 | Studio | Drag-and-drop Dashboard Studio & inspector | Not started | 5 | Planned |
 | Studio | Theme Studio (7 mandatory themes) | Not started | 6 | Planned |

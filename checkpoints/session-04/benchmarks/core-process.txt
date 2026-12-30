@@ -1,0 +1,2 @@
+  PID    RSS      VSZ  %CPU COMM
+67058  25680 436685936   0.5 ./core/bin/dockpanel-core

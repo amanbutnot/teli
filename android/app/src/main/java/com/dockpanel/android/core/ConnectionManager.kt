@@ -54,7 +54,8 @@ data class DashboardState(
     val messagesRecv: Long = 0,
     val recentLogs: List<String> = emptyList(),
     val orientation: String = "landscape",
-    val metrics: MetricsSnapshot? = null
+    val metrics: MetricsSnapshot? = null,
+    val controlState: ControlStateSnapshot = ControlStateSnapshot()
 )
 
 class ConnectionManager(
@@ -101,6 +102,8 @@ class ConnectionManager(
     private var screenOn = true
     private var renderFps = 0.0
     private var latestMetrics: MetricsSnapshot? = null
+    private var latestControlState: ControlStateSnapshot = ControlStateSnapshot()
+    private var tpSeq = AtomicLong(0)
     private var currentSubTopics: List<String> = listOf("cpu", "memory", "gpu", "thermal", "network")
 
     // Pre-allocated ring buffer for RTT latency sparkline.
@@ -180,16 +183,38 @@ class ConnectionManager(
     }
 
     fun triggerTestAction() {
+        triggerAction("dockpanel.test.ping_mac", emptyMap())
+    }
+
+    fun triggerAction(actionId: String, params: Map<String, String>) {
         if (linkState != LinkState.CONNECTED) {
-            addLog("Cannot send action: not connected")
+            addLog("Cannot run $actionId: offline")
             emitState()
             return
         }
-        val payload = JSONObject().put("actionId", "dockpanel.test.ping_mac")
+        val payload = JSONObject().put("actionId", actionId)
+        if (params.isNotEmpty()) {
+            val po = JSONObject()
+            for ((k, v) in params) po.put(k, v)
+            payload.put("params", po)
+        }
         val msg = Protocol.encode(Protocol.TYPE_ACTION, nextId("act"), "", payload)
         enqueue(msg)
-        addLog("Action sent: ping_mac")
+        addLog("Action: $actionId")
         emitState()
+    }
+
+    fun sendTouchpadEvent(kind: String, dx: Float, dy: Float, button: Int, count: Int) {
+        if (linkState != LinkState.CONNECTED) return
+        val payload = JSONObject().apply {
+            put("kind", kind)
+            put("dx", dx.toDouble())
+            put("dy", dy.toDouble())
+            put("button", button)
+            put("count", count)
+            put("seq", tpSeq.incrementAndGet())
+        }
+        enqueue(Protocol.encode(Protocol.TYPE_TOUCHPAD_EVENT, nextId("tp"), "", payload))
     }
 
     fun reconnectNow() {
@@ -443,6 +468,11 @@ class ConnectionManager(
                     synchronized(lock) { latestMetrics = merged }
                 }
 
+                Protocol.TYPE_CONTROL_STATE -> {
+                    val cs = ControlStateSnapshot.parse(payload)
+                    synchronized(lock) { latestControlState = cs }
+                }
+
                 else -> {
                     if (replyTo.isNotEmpty()) {
                         addLog("Recv $type")
@@ -543,7 +573,8 @@ class ConnectionManager(
                 messagesRecv = recvCount.get(),
                 recentLogs = logRing.toList(),
                 orientation = orientationLabel,
-                metrics = latestMetrics
+                metrics = latestMetrics,
+                controlState = latestControlState
             )
         }
         mainHandler.post { onStateChanged(snapshot) }

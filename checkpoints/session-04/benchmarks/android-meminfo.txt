@@ -1,0 +1,50 @@
+Applications Memory Usage (kB):
+Uptime: 501264052 Realtime: 2764922334
+
+** MEMINFO in pid 24922 [com.dockpanel.android] **
+                   Pss  Private  Private  Swapped     Heap     Heap     Heap
+                 Total    Dirty    Clean    Dirty     Size    Alloc     Free
+                ------   ------   ------   ------   ------   ------   ------
+  Native Heap    17862    17084        0        0    49344    44028     5315
+  Dalvik Heap     4762     4696        0        0    11650     8275     3375
+ Dalvik Other     1048      908        0        0                           
+        Stack      352      352        0        0                           
+       Ashmem       30        0        0        0                           
+    Other dev        5        0        4        0                           
+     .so mmap     1343      116      232        0                           
+    .apk mmap       72        0        0        0                           
+    .ttf mmap      176        0      136        0                           
+    .dex mmap     2516        4     2512        0                           
+    .oat mmap      872        0       24        0                           
+    .art mmap      925      484        0        0                           
+   Other mmap       10        8        0        0                           
+   EGL mtrack     4800     4800        0        0                           
+    GL mtrack    23220    23220        0        0                           
+      Unknown      162      160        0        0                           
+        TOTAL    58155    51832     2908        0    60994    52303     8690
+ 
+ App Summary
+                       Pss(KB)
+                        ------
+           Java Heap:     5180
+         Native Heap:    17084
+                Code:     3024
+               Stack:      352
+            Graphics:    28020
+       Private Other:     1080
+              System:     3415
+ 
+               TOTAL:    58155      TOTAL SWAP (KB):        0
+ 
+ Objects
+               Views:        5         ViewRootImpl:        1
+         AppContexts:        2           Activities:        1
+              Assets:        4        AssetManagers:        2
+       Local Binders:        8        Proxy Binders:       11
+       Parcel memory:        3         Parcel count:       12
+    Death Recipients:        0      OpenSSL Sockets:        0
+ 
+ SQL
+         MEMORY_USED:        0
+  PAGECACHE_OVERFLOW:        0          MALLOC_SIZE:        0
+ 

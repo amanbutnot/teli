@@ -128,6 +128,17 @@ final class CoreClient: ObservableObject {
         await postAction(path: "api/metrics/settings", body: data, successMessage: "Updated collector settings")
     }
 
+    func runAction(_ actionId: String, params: [String: String]? = nil) async {
+        var obj: [String: Any] = ["actionId": actionId]
+        if let params { obj["params"] = params }
+        let data = try? JSONSerialization.data(withJSONObject: obj)
+        await postAction(path: "api/actions/run", body: data, successMessage: "Executed \(actionId)")
+    }
+
+    func openAccessibilitySettings() async {
+        await postAction(path: "api/permissions/open-accessibility", body: nil, successMessage: "Opened System Settings → Accessibility")
+    }
+
     func shutdownCore() async {
         await postAction(path: "api/shutdown", body: nil, successMessage: "Requested DockPanel Core shutdown")
         attemptedAutoStart = true

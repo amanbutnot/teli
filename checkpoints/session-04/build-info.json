@@ -1,0 +1,21 @@
+{
+  "session": "04",
+  "date": "2026-12-30",
+  "parentCommit": "cf73d66",
+  "apkSizeBytes": 1113443,
+  "coldStartMs": 506,
+  "androidTotalPssKb": 58155,
+  "androidJavaHeapKb": 5180,
+  "coreVersion": "0.4.0",
+  "coreRssKb": 25680,
+  "coreCpuPct": 0.5,
+  "rttMinMs": 2.033,
+  "rttP50Ms": 8.567,
+  "rttP95Ms": 138.441,
+  "rttP99Ms": 168.695,
+  "touchpadLastProcUs": 53,
+  "csrfOriginBlockedHttp": 403,
+  "signatureV1": true,
+  "signatureV2": true,
+  "endurance30MinCompleted": false
+}

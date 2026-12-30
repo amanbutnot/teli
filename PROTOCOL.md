@@ -90,7 +90,11 @@ Every JSON message shares a flat, low-overhead envelope:
 - **`metrics_subscribe` (Android → Mac):** `{ "topics": ["cpu", "memory", "gpu", "thermal", "network"], "maxPoints": 40 }`. Sends `["none"]` on non-telemetry pages (`media`, `focus`, `touchpad`).
 - **`metrics_frame` (Mac → Android, droppable telemetry lane):** Compact subscription-filtered `metrics.Snapshot` including `seq`, `ts`, `uptimeSec`, requested subsystem blocks, peak-downsampled `history` arrays (`-1` marks gaps), `settings`, and `capabilities`.
 
-## Planned Message Types (Sessions 4–11)
+## Session 4 Message Types (Implemented)
+- **`control_state` (Mac → Android, 1s/on-change):** `{ "audio": { "volumePct": 63, "muted": false, "deviceName": "..." }, "accessibilityOk": false, "apps": [{ "name": "Finder", "installed": true, "running": true }] }`
+- **`touchpad_event` (Android → Mac, low-latency lane):** `{ "kind": "move|scroll|btn_down|btn_up|click|cancel", "dx": 4.2, "dy": -1.5, "button": 0, "count": 1, "seq": 12 }`
+
+## Planned Message Types (Sessions 5–11)
 - `metrics_subscribe` / `metrics_frame` / `metrics_delta`
 - `config_sync` / `config_ack`
 - `theme_update` / `screensaver_cmd`

@@ -169,7 +169,21 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             "local.open_diagnostics" -> {
                 dashboardView.navigateToPage("diagnostics", animate = true)
             }
+            else -> {
+                if (actionId.isNotEmpty()) {
+                    connectionManager.triggerAction(actionId, emptyMap())
+                    dashboardView.showToast(actionId.substringAfterLast('.'))
+                }
+            }
         }
+    }
+
+    override fun onActionWithParams(actionId: String, params: Map<String, String>) {
+        connectionManager.triggerAction(actionId, params)
+    }
+
+    override fun onTouchpadEvent(kind: String, dx: Float, dy: Float, button: Int, count: Int) {
+        connectionManager.sendTouchpadEvent(kind, dx, dy, button, count)
     }
 
     override fun onToggleConfig(key: String) {

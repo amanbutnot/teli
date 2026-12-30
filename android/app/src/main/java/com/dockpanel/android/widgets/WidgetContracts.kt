@@ -13,10 +13,13 @@ import com.dockpanel.android.theme.ThemeTokens
 
 interface WidgetCallbacks {
     fun onAction(actionId: String)
+    fun onActionWithParams(actionId: String, params: Map<String, String>) {}
+    fun onTouchpadEvent(kind: String, dx: Float, dy: Float, button: Int, count: Int) {}
     fun onToggleConfig(key: String)
     fun onLocalControlChanged(widgetId: String, value: Float)
     fun onHaptic(strong: Boolean = false)
     fun onRequestRedraw()
+    fun onRequestSmoothFrame() {}
     fun onNavigate(pageId: String)
 }
 

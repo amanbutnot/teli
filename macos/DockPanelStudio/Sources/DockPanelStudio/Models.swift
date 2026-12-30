@@ -15,6 +15,7 @@ struct CoreSnapshot: Codable, Sendable {
     let rtt: RTTStats
     let droppedTelemetry: Int64
     let dedupedActions: Int64
+    let touchpad: TouchpadStatsModel?
     let dashboard: DashboardConfigSummary?
     let lastConfigAck: ConfigAckPayload?
     let events: [EventEntry]
@@ -230,8 +231,17 @@ struct RTTStats: Codable, Sendable {
     let samples: Int
     let lastMs: Double
     let minMs: Double
+    let p50Ms: Double?
+    let p95Ms: Double?
+    let p99Ms: Double?
     let avgMs: Double
     let maxMs: Double
+}
+
+struct TouchpadStatsModel: Codable, Sendable {
+    let eventsReceived: Int64
+    let lastProcUs: Int64
+    let permErrors: Int64
 }
 
 struct EventEntry: Codable, Sendable, Identifiable {

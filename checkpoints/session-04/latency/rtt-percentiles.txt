@@ -1,0 +1,4 @@
+RTT: {'samples': 29, 'lastMs': 8.508385, 'minMs': 2.033, 'p50Ms': 8.508385, 'p95Ms': 165.482, 'p99Ms': 168.695, 'avgMs': 48.36526796551725, 'maxMs': 224.317}
+AX_OK: False
+AUDIO: {'volumePct': 63, 'muted': False, 'canSetVol': True, 'canSetMute': True, 'deviceName': 'CMF Buds 2 Plus', 'available': True}
+INSTALLED: ['Finder', 'Safari', 'Google Chrome', 'Terminal', 'Antigravity', 'Blender', 'Godot', 'Spotify', 'Music']

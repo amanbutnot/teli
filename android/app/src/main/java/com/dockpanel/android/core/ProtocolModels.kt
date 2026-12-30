@@ -22,6 +22,8 @@ object Protocol {
     const val TYPE_NAVIGATE = "navigate"
     const val TYPE_METRICS_SUBSCRIBE = "metrics_subscribe"
     const val TYPE_METRICS_FRAME = "metrics_frame"
+    const val TYPE_CONTROL_STATE = "control_state"
+    const val TYPE_TOUCHPAD_EVENT = "touchpad_event"
 
     fun encode(type: String, id: String, replyTo: String = "", payload: JSONObject? = null): String {
         val env = JSONObject()

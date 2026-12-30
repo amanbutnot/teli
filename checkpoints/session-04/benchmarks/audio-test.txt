@@ -1,0 +1,5 @@
+Original volume: 63%
+{"requestId":"studio-24","actionId":"audio.set_volume","ok":true,"status":"completed","message":"Volume 42%","durationMs":6,"deduped":false,"ts":1798651133251}
+
+Verified via osascript: 42%
+Restored volume: 63%

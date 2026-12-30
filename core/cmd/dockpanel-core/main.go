@@ -64,8 +64,15 @@ func main() {
 		Handler: wsMux,
 	}
 	apiSrv := &http.Server{
-		Addr:    fmt.Sprintf("127.0.0.1:%d", cfg.APIPort),
-		Handler: apiMux,
+		Addr: fmt.Sprintf("127.0.0.1:%d", cfg.APIPort),
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			// Block cross-origin browser CSRF requests against the loopback Studio API.
+			if orig := r.Header.Get("Origin"); orig != "" {
+				http.Error(w, "Cross-origin request rejected", http.StatusForbidden)
+				return
+			}
+			apiMux.ServeHTTP(w, r)
+		}),
 	}
 
 	stopCh := make(chan struct{})

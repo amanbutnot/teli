@@ -7,11 +7,14 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"dockpanel/core/internal/actions"
 	"dockpanel/core/internal/adb"
+	"dockpanel/core/internal/control"
 	"dockpanel/core/internal/dashboard"
 	"dockpanel/core/internal/metrics"
 	"dockpanel/core/internal/protocol"
@@ -19,7 +22,7 @@ import (
 )
 
 const (
-	CoreVersion         = "0.3.0"
+	CoreVersion         = "0.4.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -40,8 +43,17 @@ type RTTStats struct {
 	Samples int     `json:"samples"`
 	LastMs  float64 `json:"lastMs"`
 	MinMs   float64 `json:"minMs"`
+	P50Ms   float64 `json:"p50Ms"`
+	P95Ms   float64 `json:"p95Ms"`
+	P99Ms   float64 `json:"p99Ms"`
 	AvgMs   float64 `json:"avgMs"`
 	MaxMs   float64 `json:"maxMs"`
+}
+
+type TouchpadStats struct {
+	EventsReceived int64   `json:"eventsReceived"`
+	LastProcUs     int64   `json:"lastProcUs"`
+	PermErrors     int64   `json:"permErrors"`
 }
 
 type ClientSnapshot struct {
@@ -66,10 +78,12 @@ type Snapshot struct {
 	ConnectedClients int                        `json:"connectedClients"`
 	Client           *ClientSnapshot            `json:"client,omitempty"`
 	RTT              RTTStats                   `json:"rtt"`
+	Touchpad         TouchpadStats              `json:"touchpad"`
 	DroppedTelemetry int64                      `json:"droppedTelemetry"`
 	DedupedActions   int64                      `json:"dedupedActions"`
 	Dashboard        dashboard.Config           `json:"dashboard"`
 	LastConfigAck    *protocol.ConfigAckPayload `json:"lastConfigAck,omitempty"`
+	ControlState     actions.ControlState       `json:"controlState"`
 	Events           []EventEntry               `json:"events"`
 }
 
@@ -186,6 +200,10 @@ type Hub struct {
 	dashCfgPath   string
 	lastConfigAck *protocol.ConfigAckPayload
 	metricsEng    *metrics.Engine
+	actionsEng    *actions.Engine
+	tpEvents      atomic.Int64
+	tpLastProcUs  atomic.Int64
+	tpPermErrors  atomic.Int64
 	seq           atomic.Int64
 	reqSeq        atomic.Int64
 	onShutdownReq func()
@@ -208,15 +226,42 @@ func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
 		dashCfgPath: cfgPath,
 		events:      make([]EventEntry, 0, MaxEventLogEntries),
 	}
+	h.actionsEng = actions.NewEngine(
+		func(pageID string) {
+			h.mu.RLock()
+			c := h.active
+			h.mu.RUnlock()
+			if c != nil {
+				if raw, err := protocol.Encode(protocol.TypeNavigate, h.nextReqID("nav"), "", protocol.NavigatePayload{PageID: pageID}); err == nil {
+					c.enqueuePriority(raw)
+				}
+			}
+		},
+		func() { h.pushControlState() },
+	)
 	h.metricsEng = metrics.NewEngine(metrics.StaticHostRef{
 		PerfCores:    host.PerfCores,
 		EffCores:     host.EffCores,
 		BootTimeUnix: host.BootTimeUnix,
 	}, func(_ metrics.Snapshot) {
 		h.pushMetricsToActive()
+		h.pushControlState()
 	})
 	h.metricsEng.Start()
 	return h
+}
+
+func (h *Hub) pushControlState() {
+	h.mu.RLock()
+	c := h.active
+	h.mu.RUnlock()
+	if c == nil || h.actionsEng == nil {
+		return
+	}
+	st := h.actionsEng.GetControlState()
+	if raw, err := protocol.Encode(protocol.TypeControlState, h.nextReqID("ctl"), "", st); err == nil {
+		c.enqueueTelemetry(raw)
+	}
 }
 
 func (h *Hub) StopMetrics() {
@@ -295,29 +340,42 @@ func (h *Hub) computeRTTStatsLocked() RTTStats {
 	if n == 0 {
 		return RTTStats{}
 	}
-	minV := h.rttSamples[0]
-	maxV := h.rttSamples[0]
+	sorted := make([]float64, n)
+	copy(sorted, h.rttSamples)
+	sort.Float64s(sorted)
 	sum := 0.0
-	for _, v := range h.rttSamples {
-		if v < minV {
-			minV = v
-		}
-		if v > maxV {
-			maxV = v
-		}
+	for _, v := range sorted {
 		sum += v
+	}
+	pct := func(p float64) float64 {
+		idx := int(p * float64(n-1))
+		if idx < 0 {
+			idx = 0
+		}
+		if idx >= n {
+			idx = n - 1
+		}
+		return sorted[idx]
 	}
 	return RTTStats{
 		Samples: n,
 		LastMs:  h.lastRttMs,
-		MinMs:   minV,
+		MinMs:   sorted[0],
+		P50Ms:   pct(0.50),
+		P95Ms:   pct(0.95),
+		P99Ms:   pct(0.99),
 		AvgMs:   sum / float64(n),
-		MaxMs:   maxV,
+		MaxMs:   sorted[n-1],
 	}
 }
 
 // ServeWS handles incoming WebSocket connections on /ws.
 func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
+	// Reject unexpected browser cross-origin requests on loopback WebSocket.
+	if orig := r.Header.Get("Origin"); orig != "" {
+		http.Error(w, "Cross-origin WebSocket rejected", http.StatusForbidden)
+		return
+	}
 	conn, err := ws.Upgrade(w, r, protocol.MaxJSONFrameSize)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -405,9 +463,12 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	h.sendHostStatus(client, "Connected to "+h.host.HostName)
 	h.sendCurrentConfig(client)
 	h.pushMetricsToActive()
+	h.pushControlState()
 	h.readLoop(client)
 
-	// Cleanup
+	// Cleanup: guarantee held mouse buttons are released on disconnect!
+	_ = control.MouseButton(0, false)
+	_ = control.MouseButton(1, false)
 	client.close()
 	h.mu.Lock()
 	h.droppedTotal += client.droppedTel.Load()
@@ -527,6 +588,35 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 			h.recordRTT(st.LastRttMs)
 		}
 
+	case protocol.TypeTouchpadEvent:
+		t0 := time.Now()
+		tp, err := protocol.DecodePayload[protocol.TouchpadEventPayload](env)
+		if err != nil {
+			return
+		}
+		var opErr error
+		switch tp.Kind {
+		case "move":
+			opErr = control.MouseMoveRel(tp.DX, tp.DY)
+		case "scroll":
+			opErr = control.MouseScroll(tp.DX, tp.DY)
+		case "btn_down":
+			opErr = control.MouseButton(tp.Button, true)
+		case "btn_up":
+			opErr = control.MouseButton(tp.Button, false)
+		case "click":
+			opErr = control.MouseClick(tp.Button, tp.Count)
+		case "cancel":
+			_ = control.MouseButton(0, false)
+			_ = control.MouseButton(1, false)
+		}
+		h.tpEvents.Add(1)
+		h.tpLastProcUs.Store(time.Since(t0).Microseconds())
+		if opErr == control.ErrPermissionRequired {
+			h.tpPermErrors.Add(1)
+			h.sendError(c, env.ID, "PERMISSION_REQUIRED", "Enable Accessibility for DockPanel in System Settings", false)
+		}
+
 	case protocol.TypeAction:
 		start := time.Now()
 		act, err := protocol.DecodePayload[protocol.ActionPayload](env)
@@ -538,6 +628,7 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 			res := protocol.ActionResultPayload{
 				ActionID:   act.ActionID,
 				OK:         true,
+				Status:     "completed",
 				Message:    "Duplicate action ignored",
 				Deduped:    true,
 				DurationMs: time.Since(start).Milliseconds(),
@@ -548,18 +639,19 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 			h.logEvent("in", "action_dedup", act.ActionID+" ("+env.ID+")")
 			return
 		}
-		ok, msg := h.dispatchTestAction(c, act)
+		ar := h.actionsEng.Execute(env.ID, act.ActionID, act.Params)
 		res := protocol.ActionResultPayload{
-			ActionID:   act.ActionID,
-			OK:         ok,
-			Message:    msg,
+			ActionID:   ar.ActionID,
+			OK:         ar.OK,
+			Status:     ar.Status,
+			Message:    ar.Message,
 			Deduped:    false,
-			DurationMs: time.Since(start).Milliseconds(),
+			DurationMs: ar.DurationMs,
 		}
 		if raw, e := protocol.Encode(protocol.TypeActionResult, h.nextReqID("srv"), env.ID, res); e == nil {
 			c.enqueuePriority(raw)
 		}
-		h.logEvent("in", "action", fmt.Sprintf("%s -> %v (%s)", act.ActionID, ok, msg))
+		h.logEvent("in", "action", fmt.Sprintf("%s -> %s (%s)", act.ActionID, ar.Status, ar.Message))
 
 	case protocol.TypeConfigAck:
 		ack, err := protocol.DecodePayload[protocol.ConfigAckPayload](env)
@@ -691,10 +783,16 @@ func (h *Hub) GetSnapshot() Snapshot {
 		ADB:              adbSt,
 		Connected:        active != nil,
 		RTT:              rtt,
+		Touchpad: TouchpadStats{
+			EventsReceived: h.tpEvents.Load(),
+			LastProcUs:     h.tpLastProcUs.Load(),
+			PermErrors:     h.tpPermErrors.Load(),
+		},
 		DroppedTelemetry: dropped,
 		DedupedActions:   deduped,
 		Dashboard:        h.getDashConfig(),
 		LastConfigAck:    h.getLastConfigAck(),
+		ControlState:     h.actionsEng.GetControlState(),
 		Events:           events,
 	}
 
@@ -996,6 +1094,57 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		h.metricsEng.UpdateSettings(s)
 		h.pushMetricsToActive()
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settings": h.metricsEng.GetSettings()})
+	})
+
+	mux.HandleFunc("/api/actions", func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet:
+			writeJSON(w, http.StatusOK, map[string]any{
+				"actions": h.actionsEng.ListActions(),
+				"macros":  h.actionsEng.ListMacros(),
+				"history": h.actionsEng.History(),
+				"state":   h.actionsEng.GetControlState(),
+			})
+		case http.MethodPost:
+			var def actions.ActionDef
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&def); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			if err := h.actionsEng.UpsertAction(def); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+		default:
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "GET/POST required"})
+		}
+	})
+
+	mux.HandleFunc("/api/actions/run", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ActionID string            `json:"actionId"`
+			Params   map[string]string `json:"params"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body); err != nil || body.ActionID == "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "actionId required"})
+			return
+		}
+		res := h.actionsEng.Execute(h.nextReqID("studio"), body.ActionID, body.Params)
+		writeJSON(w, http.StatusOK, res)
+	})
+
+	mux.HandleFunc("/api/permissions/open-accessibility", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		control.OpenAccessibilitySettings()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accessibilityOk": control.IsAccessibilityTrusted()})
 	})
 
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {

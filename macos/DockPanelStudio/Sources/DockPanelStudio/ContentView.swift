@@ -3,6 +3,7 @@ import SwiftUI
 enum SidebarSection: String, CaseIterable, Identifiable {
     case overview = "Connection"
     case monitoring = "System Monitoring"
+    case controls = "Actions & Permissions"
     case config = "Dashboard Config"
     case device = "Device Diagnostics"
     case logs = "Protocol Log"
@@ -13,6 +14,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
         switch self {
         case .overview: return "cable.connector"
         case .monitoring: return "cpu"
+        case .controls: return "command"
         case .config: return "slider.horizontal.3"
         case .device: return "iphone.gen1"
         case .logs: return "list.bullet.rectangle"
@@ -54,6 +56,8 @@ struct ContentView: View {
                     overviewView
                 case .monitoring:
                     monitoringView
+                case .controls:
+                    controlsView
                 case .config:
                     configView
                 case .device:
@@ -243,6 +247,68 @@ struct ContentView: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var controlsView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Actions, Touchpad & Permissions")
+                    .font(.title2.bold())
+                Text("Registered Mac actions executed strictly by ID via native Core Audio, NSWorkspace, and CGEvent APIs.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                GroupBox("macOS Permissions") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Accessibility permission is required for keyboard shortcuts, media keys, and Touchpad pointer/scroll control. Basic monitoring & Core Audio volume work without it.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        HStack {
+                            Button("Open Accessibility Settings") {
+                                Task { await client.openAccessibilitySettings() }
+                            }
+                            .buttonStyle(.borderedProminent)
+                            Spacer()
+                            if let tp = client.snapshot?.touchpad {
+                                Text("Touchpad events: \(tp.eventsReceived) • last: \(tp.lastProcUs)µs • perm errs: \(tp.permErrors)")
+                                    .font(.caption.monospaced())
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    .padding(8)
+                }
+
+                GroupBox("Quick Test Controls") {
+                    HStack(spacing: 10) {
+                        Button("Volume 50%") {
+                            Task { await client.runAction("audio.set_volume", params: ["value": "50"]) }
+                        }
+                        Button("Toggle Mute") {
+                            Task { await client.runAction("audio.toggle_mute") }
+                        }
+                        Button("Launch Terminal") {
+                            Task { await client.runAction("app.terminal") }
+                        }
+                        Button("Ping Mac") {
+                            Task { await client.runAction("dockpanel.test.ping_mac") }
+                        }
+                    }
+                    .padding(8)
+                }
+
+                if let rtt = client.snapshot?.rtt, rtt.samples > 0 {
+                    GroupBox("USB RTT Latency Percentiles") {
+                        VStack(alignment: .leading, spacing: 4) {
+                            LabeledContent("Min / p50 / Avg", value: String(format: "%.2f / %.2f / %.2f ms", rtt.minMs, rtt.p50Ms ?? rtt.avgMs, rtt.avgMs))
+                            LabeledContent("p95 / p99 / Max", value: String(format: "%.2f / %.2f / %.2f ms", rtt.p95Ms ?? rtt.maxMs, rtt.p99Ms ?? rtt.maxMs, rtt.maxMs))
+                            LabeledContent("Samples", value: "\(rtt.samples)")
+                        }
+                        .padding(8)
+                    }
+                }
+            }
         }
     }
 

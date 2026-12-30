@@ -241,34 +241,27 @@ class MetricSparklineWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         t.configure(p.textPaint, theme.monoFamily, true, 8f, if (stale) theme.warning else theme.success, Paint.Align.RIGHT)
         canvas.drawText(badge, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
-        val valueText = if (net != null && net.available) {
-            when {
-                net.downBps >= 1024 * 1024 -> String.format(Locale.US, "%.1f", net.downBps / (1024 * 1024))
-                net.downBps >= 1024 -> String.format(Locale.US, "%.0f", net.downBps / 1024)
-                else -> String.format(Locale.US, "%.0f", net.downBps)
-            }
-        } else "—"
-        val unitText = if (net != null && net.available) {
-            when {
-                net.downBps >= 1024 * 1024 -> "MB/s ↓"
-                net.downBps >= 1024 -> "KB/s ↓"
-                else -> "B/s ↓"
-            }
-        } else "waiting"
+        val downStr = if (net != null && net.available) formatCompactRate(net.downBps) else "—"
+        val upStr = if (net != null && net.available) formatCompactRate(net.upBps) else "—"
 
-        t.configure(p.textPaint, theme.fontFamily, true, 21f, if (net?.available == true) theme.textPrimary else theme.textMuted)
-        canvas.drawText(valueText, bounds.left + pad, bounds.top + pad + ctx.dp(32f), p.textPaint)
+        t.configure(p.textPaint, theme.monoFamily, true, 12.5f, if (net?.available == true) theme.accent else theme.textMuted)
+        canvas.drawText("↓ $downStr", bounds.left + pad, bounds.top + pad + ctx.dp(27f), p.textPaint)
 
-        val uX = bounds.left + pad + p.textPaint.measureText(valueText) + ctx.dp(4f)
-        t.configure(p.textPaint, theme.monoFamily, false, 9.5f, theme.textMuted)
-        canvas.drawText(unitText, uX, bounds.top + pad + ctx.dp(31f), p.textPaint)
+        t.configure(p.textPaint, theme.monoFamily, true, 11.5f, if (net?.available == true) theme.success else theme.textMuted, Paint.Align.RIGHT)
+        canvas.drawText("↑ $upStr", bounds.right - pad, bounds.top + pad + ctx.dp(27f), p.textPaint)
 
-        p.tmpRect.set(bounds.left + pad, bounds.top + pad + ctx.dp(42f), bounds.right - pad, bounds.bottom - pad)
+        p.tmpRect.set(bounds.left + pad, bounds.top + pad + ctx.dp(37f), bounds.right - pad, bounds.bottom - pad)
         if (snap != null && net != null && net.available) {
             p.drawDualChart(canvas, p.tmpRect, snap.history.netDown, snap.history.netUp, theme.accent, theme.success, theme.graphStyle)
         } else {
             p.drawChart(canvas, p.tmpRect, FloatArray(0), 0, theme.textMuted, theme.graphStyle)
         }
+    }
+
+    private fun formatCompactRate(bps: Double): String = when {
+        bps >= 1024 * 1024 -> String.format(Locale.US, "%.1fMB", bps / (1024 * 1024))
+        bps >= 1024 -> String.format(Locale.US, "%.0fKB", bps / 1024)
+        else -> String.format(Locale.US, "%.0fB", bps)
     }
 
     override fun onTouch(event: MotionEvent, ctx: WidgetRenderContext, state: WidgetState): Boolean {

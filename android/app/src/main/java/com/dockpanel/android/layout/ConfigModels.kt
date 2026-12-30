@@ -300,24 +300,20 @@ data class DockPanelConfig(
                         primary = true,
                         landscape = GridLayout(
                             12, 6, listOf(
-                                w("sys_clock", "system_clock", "TIME", 0, 0, 5, 3),
-                                w("sys_mac", "mac_status", "MAC HOST", 0, 3, 5, 3),
-                                w("sys_cpu", "metric_gauge", "CPU", 5, 0, 4, 3, JSONObject().put("metric", "cpu").put("unit", "%").put("sampleValue", 24).put("tone", "accent")),
-                                w("sys_mem", "metric_gauge", "MEMORY", 9, 0, 3, 3, JSONObject().put("metric", "memory").put("unit", "%").put("sampleValue", 58).put("tone", "secondary")),
-                                w("sys_gpu", "metric_gauge", "GPU", 5, 3, 2, 3, JSONObject().put("metric", "gpu").put("unit", "%").put("sampleValue", 12).put("tone", "success")),
-                                w("sys_net", "metric_sparkline", "NET", 7, 3, 3, 3, JSONObject().put("metric", "network").put("unit", "MB/s")),
-                                w("sys_therm", "metric_gauge", "TEMP", 10, 3, 2, 3, JSONObject().put("metric", "thermal").put("unit", "°C").put("sampleValue", 41).put("tone", "warning"))
+                                w("sys_cpu_hero", "cpu_hero", "CPU", 0, 0, 6, 3),
+                                w("sys_mem_hero", "mem_hero", "UNIFIED MEMORY", 6, 0, 6, 3),
+                                w("sys_gpu", "gpu_tile", "GPU", 0, 3, 4, 3),
+                                w("sys_net", "metric_sparkline", "NETWORK", 4, 3, 4, 3, JSONObject().put("metric", "network").put("unit", "MB/s")),
+                                w("sys_therm", "thermal_tile", "THERMAL", 8, 3, 4, 3)
                             )
                         ),
                         portrait = GridLayout(
                             6, 10, listOf(
-                                w("p_sys_clock", "system_clock", "TIME", 0, 0, 6, 2),
-                                w("p_sys_mac", "mac_status", "MAC HOST", 0, 2, 6, 2),
-                                w("p_sys_cpu", "metric_gauge", "CPU", 0, 4, 3, 2, JSONObject().put("metric", "cpu").put("unit", "%").put("sampleValue", 24).put("tone", "accent")),
-                                w("p_sys_mem", "metric_gauge", "MEMORY", 3, 4, 3, 2, JSONObject().put("metric", "memory").put("unit", "%").put("sampleValue", 58).put("tone", "secondary")),
-                                w("p_sys_gpu", "metric_gauge", "GPU", 0, 6, 3, 2, JSONObject().put("metric", "gpu").put("unit", "%").put("sampleValue", 12).put("tone", "success")),
-                                w("p_sys_therm", "metric_gauge", "TEMP", 3, 6, 3, 2, JSONObject().put("metric", "thermal").put("unit", "°C").put("sampleValue", 41).put("tone", "warning")),
-                                w("p_sys_net", "metric_sparkline", "NETWORK", 0, 8, 6, 2, JSONObject().put("metric", "network").put("unit", "MB/s"))
+                                w("p_sys_cpu_hero", "cpu_hero", "CPU", 0, 0, 6, 3),
+                                w("p_sys_mem_hero", "mem_hero", "UNIFIED MEMORY", 0, 3, 6, 2),
+                                w("p_sys_gpu", "gpu_tile", "GPU", 0, 5, 3, 2),
+                                w("p_sys_therm", "thermal_tile", "THERMAL", 3, 5, 3, 2),
+                                w("p_sys_net", "metric_sparkline", "NETWORK", 0, 7, 6, 3, JSONObject().put("metric", "network").put("unit", "MB/s"))
                             )
                         )
                     ),
@@ -326,32 +322,8 @@ data class DockPanelConfig(
                         title = "Controls",
                         icon = "sliders",
                         primary = true,
-                        landscape = GridLayout(
-                            12, 6, listOf(
-                                w("ctl_ping", "action_button", "Ping Mac", 0, 0, 3, 2, JSONObject().put("actionId", "dockpanel.test.ping_mac").put("subtitle", "LIVE USB").put("icon", "bolt").put("tone", "success")),
-                                w("ctl_theme", "action_button", "Theme", 3, 0, 3, 2, JSONObject().put("actionId", "local.toggle_theme").put("subtitle", "LOCAL").put("icon", "palette").put("tone", "accent")),
-                                w("ctl_diag", "action_button", "Diagnostics", 6, 0, 3, 2, JSONObject().put("actionId", "local.open_diagnostics").put("subtitle", "PAGE").put("icon", "pulse").put("tone", "secondary")),
-                                w("ctl_lock", "action_button", "Lock Mac", 9, 0, 3, 2, JSONObject().put("actionId", "future.lock_mac").put("subtitle", "S4").put("icon", "lock").put("available", false)),
-                                w("ctl_slider", "slider_control", "LOCAL LEVEL", 0, 2, 5, 2, JSONObject().put("min", 0).put("max", 100).put("value", 64).put("unit", "%").put("note", "Local gesture test")),
-                                w("ctl_knob", "knob_control", "DIAL TEST", 5, 2, 3, 4, JSONObject().put("min", 0).put("max", 100).put("value", 45).put("unit", "%")),
-                                w("ctl_shot", "action_button", "Screenshot", 8, 2, 4, 2, JSONObject().put("actionId", "future.screenshot").put("subtitle", "S4").put("icon", "camera").put("available", false)),
-                                w("ctl_haptics", "toggle_control", "Haptics", 0, 4, 3, 2, JSONObject().put("key", "hapticsEnabled").put("subtitle", "LOCAL")),
-                                w("ctl_motion", "toggle_control", "Calm Motion", 3, 4, 2, 2, JSONObject().put("key", "reducedMotion").put("subtitle", "LOCAL")),
-                                w("ctl_preview", "toggle_control", "Preview Data", 8, 4, 4, 2, JSONObject().put("key", "previewSampleData").put("subtitle", "DEV ONLY"))
-                            )
-                        ),
-                        portrait = GridLayout(
-                            6, 10, listOf(
-                                w("p_ctl_ping", "action_button", "Ping Mac", 0, 0, 3, 2, JSONObject().put("actionId", "dockpanel.test.ping_mac").put("subtitle", "LIVE USB").put("icon", "bolt").put("tone", "success")),
-                                w("p_ctl_theme", "action_button", "Theme", 3, 0, 3, 2, JSONObject().put("actionId", "local.toggle_theme").put("subtitle", "LOCAL").put("icon", "palette").put("tone", "accent")),
-                                w("p_ctl_diag", "action_button", "Diagnostics", 0, 2, 3, 2, JSONObject().put("actionId", "local.open_diagnostics").put("subtitle", "PAGE").put("icon", "pulse").put("tone", "secondary")),
-                                w("p_ctl_lock", "action_button", "Lock Mac", 3, 2, 3, 2, JSONObject().put("actionId", "future.lock_mac").put("subtitle", "S4").put("icon", "lock").put("available", false)),
-                                w("p_ctl_slider", "slider_control", "LOCAL LEVEL", 0, 4, 6, 2, JSONObject().put("min", 0).put("max", 100).put("value", 64).put("unit", "%").put("note", "Local gesture test")),
-                                w("p_ctl_knob", "knob_control", "DIAL TEST", 0, 6, 3, 4, JSONObject().put("min", 0).put("max", 100).put("value", 45).put("unit", "%")),
-                                w("p_ctl_haptics", "toggle_control", "Haptics", 3, 6, 3, 2, JSONObject().put("key", "hapticsEnabled").put("subtitle", "LOCAL")),
-                                w("p_ctl_motion", "toggle_control", "Calm Motion", 3, 8, 3, 2, JSONObject().put("key", "reducedMotion").put("subtitle", "LOCAL"))
-                            )
-                        )
+                        landscape = GridLayout(12, 6, listOf(w("ctl_deck", "control_deck", "CONTROLS", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_ctl_deck", "control_deck", "CONTROLS", 0, 0, 6, 10)))
                     ),
                     PageConfig(
                         id = "media",
@@ -389,16 +361,8 @@ data class DockPanelConfig(
                         title = "Touchpad",
                         icon = "touch",
                         primary = true,
-                        landscape = GridLayout(
-                            12, 6, listOf(
-                                w("tp_area", "placeholder_card", "MAC TOUCHPAD", 0, 0, 12, 6, JSONObject().put("subtitle", "Low-latency CGEvent pointer & gesture control arrives in Session 4").put("badge", "SESSION 4").put("large", true))
-                            )
-                        ),
-                        portrait = GridLayout(
-                            6, 10, listOf(
-                                w("p_tp_area", "placeholder_card", "MAC TOUCHPAD", 0, 0, 6, 10, JSONObject().put("subtitle", "Low-latency CGEvent pointer & gesture control arrives in Session 4").put("badge", "SESSION 4").put("large", true))
-                            )
-                        )
+                        landscape = GridLayout(12, 6, listOf(w("tp_area", "touchpad_surface", "MAC TOUCHPAD", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_tp_area", "touchpad_surface", "MAC TOUCHPAD", 0, 0, 6, 10)))
                     ),
                     PageConfig(
                         id = "diagnostics",

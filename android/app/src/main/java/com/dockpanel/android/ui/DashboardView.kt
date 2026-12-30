@@ -38,6 +38,8 @@ class DashboardView(
 
     interface HostCallbacks {
         fun onActionRequested(actionId: String)
+        fun onActionWithParams(actionId: String, params: Map<String, String>)
+        fun onTouchpadEvent(kind: String, dx: Float, dy: Float, button: Int, count: Int)
         fun onToggleConfig(key: String)
         fun onLocalValueChanged(widgetId: String, value: Float)
         fun onPageChanged(pageId: String)
@@ -54,7 +56,17 @@ class DashboardView(
     private val widgetRegistry = WidgetRegistry().also {
         com.dockpanel.android.widgets.registerCoreWidgets(it)
         com.dockpanel.android.widgets.registerDetailWidgets(it)
+        com.dockpanel.android.widgets.registerHeroWidgets(it)
+        com.dockpanel.android.widgets.registerControlDeckWidgets(it)
+        com.dockpanel.android.widgets.registerTouchpadWidgets(it)
     }
+    private val smoothFrameRunnable = Runnable {
+        smoothFrameScheduled = false
+        invalidate()
+    }
+    private var smoothFrameScheduled = false
+    private val statusClockFmt = java.text.SimpleDateFormat("HH:mm", Locale.US)
+    private val statusClockDate = java.util.Date()
     private val renderCtx = WidgetRenderContext(density, primitives, typography, perf, this)
 
     private val uiHandler = Handler(Looper.getMainLooper())
@@ -341,13 +353,19 @@ class DashboardView(
         typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, theme.textPrimary)
         canvas.drawText(titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
 
+        // Clean production status bar: compact clock, short host status, phone battery (tap for Diagnostics).
+        statusClockDate.time = System.currentTimeMillis()
         val rightText = buildString {
-            if (s != null) {
-                if (s.rtt.samples > 0) append(String.format(Locale.US, "%.1fms  •  ", s.rtt.lastMs))
-                if (s.battery.percent >= 0) append("${s.battery.percent}%  •  ")
+            if (s != null && s.host.hostName != "—") {
+                val shortHost = s.host.hostName.replace("’s ", " ").take(14)
+                append(shortHost)
+                append("  •  ")
             }
-            append(if (theme.style == "monochrome") "MONO" else "EXPR")
-            append("  •  DIAG")
+            if (s != null && s.battery.percent >= 0) {
+                append("${s.battery.percent}%")
+                append("  •  ")
+            }
+            append(statusClockFmt.format(statusClockDate))
         }
         typography.configure(primitives.textPaint, theme.monoFamily, false, 9.0f, theme.textMuted, Paint.Align.RIGHT)
         canvas.drawText(rightText, rect.right - pad, typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
@@ -547,6 +565,21 @@ class DashboardView(
 
     override fun onAction(actionId: String) {
         hostCallbacks.onActionRequested(actionId)
+    }
+
+    override fun onActionWithParams(actionId: String, params: Map<String, String>) {
+        hostCallbacks.onActionWithParams(actionId, params)
+    }
+
+    override fun onTouchpadEvent(kind: String, dx: Float, dy: Float, button: Int, count: Int) {
+        hostCallbacks.onTouchpadEvent(kind, dx, dy, button, count)
+    }
+
+    override fun onRequestSmoothFrame() {
+        if (!smoothFrameScheduled && !config.reducedMotion) {
+            smoothFrameScheduled = true
+            postDelayed(smoothFrameRunnable, 32L) // ~30 FPS cap; stops immediately when metric settles!
+        }
     }
 
     override fun onToggleConfig(key: String) {

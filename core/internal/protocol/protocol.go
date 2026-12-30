@@ -28,6 +28,8 @@ const (
 	TypeNavigate         = "navigate"
 	TypeMetricsSubscribe = "metrics_subscribe"
 	TypeMetricsFrame     = "metrics_frame"
+	TypeControlState     = "control_state"
+	TypeTouchpadEvent    = "touchpad_event"
 )
 
 // Envelope is the flat v1 message envelope.
@@ -123,6 +125,7 @@ type ActionPayload struct {
 type ActionResultPayload struct {
 	ActionID   string `json:"actionId"`
 	OK         bool   `json:"ok"`
+	Status     string `json:"status,omitempty"`
 	Message    string `json:"message"`
 	Deduped    bool   `json:"deduped"`
 	DurationMs int64  `json:"durationMs"`
@@ -159,6 +162,15 @@ type NavigatePayload struct {
 type MetricsSubscribePayload struct {
 	Topics    []string `json:"topics"`
 	MaxPoints int      `json:"maxPoints"`
+}
+
+type TouchpadEventPayload struct {
+	Kind   string  `json:"kind"` // move, scroll, btn_down, btn_up, click, cancel
+	DX     float64 `json:"dx"`
+	DY     float64 `json:"dy"`
+	Button int     `json:"button"` // 0=left, 1=right
+	Count  int     `json:"count"`
+	Seq    int64   `json:"seq"`
 }
 
 // Encode constructs and marshals a protocol v1 envelope.
