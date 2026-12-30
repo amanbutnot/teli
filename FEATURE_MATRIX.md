@@ -60,8 +60,11 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Themes | Retro Terminal (`green`, `amber`, `white`) | Tested on actual device | 6 | Bracketed headers, scanlines, block histograms, `[SYST]` nav |
 | Themes | Minimal Monochrome (`black`, `charcoal`, `white`) | Tested on actual device | 6 | Ultra-clean Swiss minimalism, zero borders/dots (`51.1–52.4 MB` PSS) |
 | Themes | Maximalism (`pop_art`, `memphis`, `editorial`) | Tested on actual device | 6 | Procedural patterns, electric blue/pink/acid poster design |
-| Screensavers | 16 mandatory animated screensavers (11 Canvas + 5 GLES 2.0) | Tested on actual device | 7 | All 16 captured & benchmarked on Vivo 1609 (26.3–64.9 FPS, 45.2–64.2 MB PSS) |
+| Themes | Independent multi-page compositions (`ThemeChrome` + `ThemePageRenderer`) | Tested on actual device | 7R | 7×6 color & grayscale matrices verified on Vivo 1609 (left rails, top strip, command strip, optical lenses on every page) |
+| Screensavers | 30 total screensavers (16 universal + 14 theme-signature) | Tested on actual device | 7R | All 30 captured & benchmarked on Vivo 1609 (`23.4–65.4 FPS`, `45.2–74.5 MB` PSS) |
+| Screensavers | Luminance-aware & theme-native ambient overlays | Tested on actual device | 7R | Fixed `flip_clock/ivory` white-on-cream contrast (`15-flip-clock-ivory-overlay-fixed.png`) |
 | Screensavers | Explicit `AmbientState` machine & fast dashboard return | Tested on actual device | 7 | `1.5–2.0 ms` stop RPC; zero Activity recreation; pauses dashboard Liquid Glass |
+| Screensavers | Variant reset fix (`ambient.DefaultVariantFor`) | Tested on actual device | 7R | Eliminated cross-saver variant carryover |
 | Screensavers | Phone idle watchdog + public Core Graphics Mac idle readout | Tested on actual device | 7 | `CGEventSourceSecondsSinceLastEventType` (zero keylogger) live in Studio |
 | Screensavers | Thermal protection guard (`42°C` eco / `46°C` `dot_matrix_clock`) & night dim | Implemented | 7 | Battery temp remained `25.0–26.0°C` during tests; live overheat trigger untested |
 | Screensavers | `music_visualizer` live Mac audio tap | Deferred | 8 | Currently renders honest `DEMO WAVE` / `Mac audio capture not enabled` |

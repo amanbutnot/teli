@@ -31,7 +31,21 @@ class CanvasScreensaverView(
         "kinetic_sculpture" to KineticSculptureSaver(),
         "music_visualizer" to MusicVisualizerSaver(),
         "dot_matrix_clock" to DotMatrixClockSaver(),
-        "generative_art" to GenerativeArtSaver()
+        "generative_art" to GenerativeArtSaver(),
+        // 12 Canvas Theme-Signature Screensavers
+        "expressive_playground" to ExpressivePlaygroundSaver(),
+        "elastic_clock" to ElasticClockSaver(),
+        "glyph_symphony" to GlyphSymphonySaver(),
+        "dot_field" to DotFieldSaver(),
+        "brutal_motion" to BrutalMotionSaver(),
+        "poster_clock" to PosterClockSaver(),
+        "ghost_terminal" to GhostTerminalSaver(),
+        "phosphor_scope" to PhosphorScopeSaver(),
+        "still_time" to StillTimeSaver(),
+        "one_line" to OneLineSaver(),
+        "graphic_chaos" to GraphicChaosSaver(),
+        "chromatic_kaleidoscope" to ChromaticKaleidoscopeSaver(),
+        "liquid_time_overlay" to LiquidTimeOverlaySaver()
     )
 
     private var activeSaver: CanvasSaver = savers["flip_clock"]!!
@@ -116,9 +130,30 @@ class CanvasScreensaverView(
                 "clock_temp" -> "${fmt.format(dateObj)}  ·  $tempText"
                 else -> fmt.format(dateObj)
             }
-            overlayPaint.textSize = 11f * resources.displayMetrics.density
-            overlayPaint.color = 0x99FFFFFF.toInt()
-            canvas.drawText(txt, width - 16f * resources.displayMetrics.density, 22f * resources.displayMetrics.density, overlayPaint)
+            val lightBg = ScreensaverCatalog.isLightSurface(params.id, params.variant)
+            val d = resources.displayMetrics.density
+            overlayPaint.textSize = 11f * d
+            when (params.activeThemeStyle) {
+                "neo_brutalism" -> {
+                    val tw = overlayPaint.measureText(txt) + 14f * d
+                    val rx = width - 14f * d
+                    val bgP = Paint().apply { color = 0xFFFFED66.toInt() }
+                    val stP = Paint().apply { style = Paint.Style.STROKE; strokeWidth = 2f * d; color = 0xFF000000.toInt() }
+                    val rect = android.graphics.RectF(rx - tw, 10f * d, rx, 30f * d)
+                    canvas.drawRect(rect, bgP); canvas.drawRect(rect, stP)
+                    overlayPaint.color = 0xFF000000.toInt()
+                    canvas.drawText(txt, rx - 7f * d, 24f * d, overlayPaint)
+                }
+                "retro_terminal" -> {
+                    overlayPaint.color = 0xCC33FF66.toInt()
+                    canvas.drawText("[$txt]", width - 16f * d, 22f * d, overlayPaint)
+                }
+                else -> {
+                    // Luminance-aware automatic contrast fix (fixes flip_clock/ivory white-on-cream!)
+                    overlayPaint.color = if (lightBg) 0xCC16161A.toInt() else 0xBBFFFFFF.toInt()
+                    canvas.drawText(txt, width - 16f * d, 22f * d, overlayPaint)
+                }
+            }
         }
     }
 

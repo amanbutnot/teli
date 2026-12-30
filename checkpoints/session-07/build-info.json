@@ -1,8 +1,8 @@
 {
-  "session": "07",
+  "session": "07-revised",
   "version": "0.7.0",
   "androidVersionCode": 8,
-  "parentCommit": "d197dfb",
+  "parentCommit": "06272f1",
   "targetAndroid": {
     "model": "vivo 1609",
     "serial": "S8GYPJ6599999999",
@@ -21,24 +21,24 @@
   },
   "artifacts": {
     "androidApk": "releases/DockPanel-Android.apk",
-    "androidApkBytes": 1208827,
+    "androidApkBytes": 1371064,
     "macosStudio": "releases/DockPanel-Studio.app",
-    "macosStudioBinBytes": 3832224,
+    "macosStudioBinBytes": 3832336,
     "goCoreBin": "core/bin/dockpanel-core",
-    "goCoreBinBytes": 9107042
+    "goCoreBinBytes": 9124370,
+    "showcaseVideo": "checkpoints/session-07/recordings/s07-revised-showcase.mp4",
+    "showcaseVideoBytes": 5296022
   },
   "metrics": {
-    "coldStartTotalMs": 568,
-    "coldStartWaitMs": 592,
-    "canvasFpsRange": [26.3, 35.1],
-    "glesFpsRange": [26.3, 64.9],
-    "pssRangeMB": [45.2, 64.2],
-    "stopRpcMs": [1.5, 2.0],
-    "smoke32SwitchDurationS": 9.72,
-    "smoke32SwitchPssBeforeKB": 69440,
-    "smoke32SwitchPssAfterKB": 71021,
-    "smoke32SwitchEglBeforeKB": 4800,
-    "smoke32SwitchEglAfterKB": 4200,
+    "coldStartTotalMs": 511,
+    "coldStartWaitMs": 573,
+    "universalScreensavers": 16,
+    "signatureScreensavers": 14,
+    "totalScreensavers": 30,
+    "glassOrbitsFps": 65.4,
+    "liquidTimeFps": 63.0,
+    "pssRangeMB": [45.2, 74.5],
+    "stopRpcMs": 1.5,
     "batteryTempRangeC": [25.0, 26.0]
   }
 }

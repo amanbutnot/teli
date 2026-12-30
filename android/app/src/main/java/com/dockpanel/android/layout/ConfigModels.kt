@@ -56,7 +56,8 @@ data class DockPanelConfig(
     val previewSampleData: Boolean,
     val nav: NavConfig,
     val perf: PerfConfig,
-    val pages: List<PageConfig>
+    val pages: List<PageConfig>,
+    val themeApplyMode: String = "recommended_layout" // appearance_only | recommended_layout | restore_custom
 ) {
     fun pageById(id: String): PageConfig? = pages.firstOrNull { it.id == id }
     fun primaryPages(): List<PageConfig> = pages.filter { it.primary }

@@ -3,8 +3,8 @@ package ambient
 import "testing"
 
 func TestCatalogAndValidation(t *testing.T) {
-	if len(Catalog) != 16 {
-		t.Fatalf("expected 16 screensavers, got %d", len(Catalog))
+	if len(Catalog) != 30 {
+		t.Fatalf("expected 30 screensavers (16 universal + 14 signature), got %d", len(Catalog))
 	}
 	cfg := DefaultConfig()
 	if err := Validate(cfg); err != nil {

@@ -11,6 +11,7 @@ struct ScreensaverSpecModel: Codable, Sendable, Identifiable {
     let name: String
     let category: String
     let renderer: String
+    let group: String?
     let description: String
     let variants: [String]
     let interactive: Bool
@@ -63,8 +64,8 @@ struct AmbientStudioView: View {
             VStack(alignment: .leading, spacing: 16) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Ambient Display — 16 Screensavers").font(.title2.bold())
-                        Text("Native Canvas + OpenGL ES 2.0 desk-stand ambient gallery with thermal guard & idle detection")
+                        Text("Ambient Display — 30 Screensavers").font(.title2.bold())
+                        Text("16 Universal + 14 Theme-Signature screensavers (Canvas + OpenGL ES 2.0) with thermal guard & Mac idle readout")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()

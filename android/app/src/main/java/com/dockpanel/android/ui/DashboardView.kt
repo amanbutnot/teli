@@ -56,6 +56,10 @@ class DashboardView(
     private val overviewRenderer = ThemeOverviewRenderer(density)
     val perf = PerfTracker()
     private val themeResolver = ThemeResolver()
+    private val pageRenderer = com.dockpanel.android.render.ThemePageRenderer(density)
+    private var lastThemeBounds: com.dockpanel.android.render.ThemeBounds? = null
+    private val glassRectsBuf = ArrayList<RectF>(8)
+    private val glassRadiiBuf = ArrayList<Float>(8)
     private val anim = AnimationScheduler(this)
     private val widgetRegistry = WidgetRegistry().also {
         com.dockpanel.android.widgets.registerCoreWidgets(it)
@@ -108,7 +112,7 @@ class DashboardView(
     private val clockTickRunnable = object : Runnable {
         override fun run() {
             if (!isAttachedToWindow) return
-            val hasClock = pageWidgets.any { it.widgetConfig.type == "system_clock" } || useBespokeOverview()
+            val hasClock = pageWidgets.any { it.widgetConfig.type == "system_clock" } || useBespokeOverview() || pageRenderer.tickFocusIfRunning() || currentPage()?.id == "focus"
             if (hasClock) {
                 invalidate()
             }
@@ -274,7 +278,12 @@ class DashboardView(
 
     private fun useBespokeOverview(): Boolean {
         val p = currentPage() ?: return false
-        return p.id == "system" && width >= height && width > 0 && height > 0
+        return p.id == "system" && width >= height && width > 0 && height > 0 && config.themeApplyMode != "appearance_only"
+    }
+
+    private fun useThemePageRenderer(): Boolean {
+        val p = currentPage() ?: return false
+        return width >= height && width > 0 && height > 0 && config.themeApplyMode != "appearance_only" && pageRenderer.supportsPage(p.id)
     }
 
     private fun notifyGlassHost(theme: ThemeTokens, computed: ComputedBounds) {
@@ -282,9 +291,16 @@ class DashboardView(
             hostCallbacks.onGlassSurfaceUpdate(theme, emptyList(), FloatArray(0), width.toFloat(), height.toFloat())
             return
         }
+        val tb = com.dockpanel.android.render.ThemeChrome.computeBounds(width.toFloat(), height.toFloat(), density, theme, config.nav.compact, useBespokeOverview())
         if (useBespokeOverview()) {
-            overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), computed.navBar, theme)
+            overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), tb.navBar, theme)
             hostCallbacks.onGlassSurfaceUpdate(theme, ArrayList(overviewRenderer.glassRects), overviewRenderer.glassRadii.toFloatArray(), width.toFloat(), height.toFloat())
+            return
+        }
+        val p = currentPage()
+        if (useThemePageRenderer() && p != null) {
+            pageRenderer.computeGlassPanels(p.id, tb.content, tb.navBar, width.toFloat(), theme, glassRectsBuf, glassRadiiBuf)
+            hostCallbacks.onGlassSurfaceUpdate(theme, ArrayList(glassRectsBuf), glassRadiiBuf.toFloatArray(), width.toFloat(), height.toFloat())
             return
         }
         val rects = ArrayList<RectF>(pageWidgets.size + 1)
@@ -297,9 +313,8 @@ class DashboardView(
                 radii.add(renderCtx.dp(wt.cardCornerRadiusDp))
             }
         }
-        val navCapW = kotlin.math.min(width - renderCtx.dp(32f), renderCtx.dp(460f))
-        val navCx = width * 0.5f
-        rects.add(RectF(navCx - navCapW * 0.5f, computed.navBar.top + renderCtx.dp(3f), navCx + navCapW * 0.5f, computed.navBar.bottom - renderCtx.dp(5f)))
+        val navCap = com.dockpanel.android.render.ThemeChrome.floatingNavRect(tb.navBar, width.toFloat(), density, theme.style)
+        rects.add(navCap)
         radii.add(renderCtx.dp(20f))
         hostCallbacks.onGlassSurfaceUpdate(theme, rects, radii.toFloatArray(), width.toFloat(), height.toFloat())
     }
@@ -336,19 +351,40 @@ class DashboardView(
             }
         }
 
-        val hideStatusBar = useBespokeOverview() && (baseTheme.style == "retro_terminal" || baseTheme.style == "minimal" || baseTheme.style == "liquid_glass")
-        if (!hideStatusBar) {
-            drawStatusBar(canvas, bounds.statusBar, baseTheme, page)
+        val isBespoke = useBespokeOverview()
+        val isThemePage = useThemePageRenderer()
+        val tb = com.dockpanel.android.render.ThemeChrome.computeBounds(width.toFloat(), height.toFloat(), density, baseTheme, config.nav.compact, isBespoke)
+        lastThemeBounds = tb
+
+        if (tb.statusBar.height() > 1f) {
+            drawStatusBar(canvas, tb.statusBar, baseTheme, page)
         }
 
-        if (useBespokeOverview()) {
+        if (isBespoke) {
             overviewRenderer.updateMetrics(dashboardState, config.reducedMotion)
             if (overviewRenderer.stepAnimations()) onRequestSmoothFrame()
             if (baseTheme.glassEnabled) {
-                overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), bounds.navBar, baseTheme)
+                overviewRenderer.computeGlassPanels(width.toFloat(), height.toFloat(), tb.navBar, baseTheme)
             }
-            val topY = if (hideStatusBar) renderCtx.dp(10f) else bounds.statusBar.bottom
-            overviewRenderer.render(canvas, primitives, typography, baseTheme, dashboardState, width.toFloat(), height.toFloat(), topY, bounds.navBar.top)
+            val leftOff = tb.content.left
+            val topY = if (tb.statusBar.height() > 1f) tb.statusBar.bottom else tb.content.top + renderCtx.dp(8f)
+            if (leftOff > 0.5f) {
+                canvas.save()
+                canvas.translate(leftOff, 0f)
+                overviewRenderer.render(canvas, primitives, typography, baseTheme, dashboardState, tb.content.width(), height.toFloat(), topY, tb.content.bottom)
+                canvas.restore()
+            } else {
+                overviewRenderer.render(canvas, primitives, typography, baseTheme, dashboardState, width.toFloat(), height.toFloat(), topY, tb.content.bottom)
+            }
+        } else if (isThemePage) {
+            val translated = pageOffsetPx != 0f
+            if (translated) {
+                canvas.save()
+                canvas.clipRect(tb.content)
+                canvas.translate(pageOffsetPx, 0f)
+            }
+            pageRenderer.render(canvas, primitives, typography, baseTheme, page.id, dashboardState, tb.content)
+            if (translated) canvas.restore()
         } else {
             val ws = buildWidgetState()
             if (ws != null) {
@@ -375,7 +411,11 @@ class DashboardView(
             }
         }
 
-        drawBottomNav(canvas, bounds.navBar, baseTheme)
+        com.dockpanel.android.render.ThemeChrome.drawNavigation(
+            canvas, primitives, typography, density, baseTheme, tb,
+            width.toFloat(), height.toFloat(), config.primaryPages(), currentPage()?.id,
+            pressedNavIndex, config.nav.compact, navHitRects
+        )
 
         if (baseTheme.scanlineAlpha > 0) {
             primitives.drawScanlines(canvas, width.toFloat(), height.toFloat(), baseTheme)
@@ -383,7 +423,8 @@ class DashboardView(
 
         val toast = statusToast
         if (toast != null) {
-            drawToast(canvas, toast, statusToastColor, baseTheme, bounds.statusBar.centerY())
+            val toastY = if (tb.statusBar.height() > 1f) tb.statusBar.centerY() else tb.navBar.bottom + renderCtx.dp(12f)
+            drawToast(canvas, toast, statusToastColor, baseTheme, toastY)
         }
 
         if (config.perf.showDebugOverlay) {
@@ -409,13 +450,14 @@ class DashboardView(
                 LinkState.CONNECTING -> theme.warning
                 else -> theme.error
             }
+            val titleX = rect.left + pad
             primitives.fillPaint.color = dotColor
-            canvas.drawCircle(pad + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
+            canvas.drawCircle(titleX + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
 
             val titleText = page.title.uppercase(Locale.US)
             val statusTextColor = if (theme.style == "maximalism") 0xFFFFFFFF.toInt() else theme.textPrimary
             typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, statusTextColor)
-            canvas.drawText(if (theme.style == "retro_terminal") "> $titleText" else titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
+            canvas.drawText(if (theme.style == "retro_terminal") "> $titleText" else titleText, titleX + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
         }
 
         if (!hideRightForToast) {
@@ -589,9 +631,9 @@ class DashboardView(
                 claimedWidget = null
                 pressedNavIndex = -1
 
-                // 1. Check bottom nav bar
-                val bounds = layoutBounds
-                if (bounds != null && bounds.navBar.contains(x, y)) {
+                // 1. Check theme-positioned navigation (bottom / top / left rail)
+                val tb = lastThemeBounds
+                if (tb != null && tb.navBar.contains(x, y)) {
                     val primaries = config.primaryPages()
                     for (i in primaries.indices) {
                         if (i < navHitRects.size && navHitRects[i].contains(x, y)) {
@@ -607,8 +649,17 @@ class DashboardView(
                     return true
                 }
 
-                // 3. Check widgets (interactive controls claim gesture immediately so slider/knob drags never swipe pages!)
-                if (ws != null) {
+                // 3. Check independent theme page renderer hit zones / touchpad
+                val curPage = currentPage()
+                if (curPage != null && useThemePageRenderer()) {
+                    if (pageRenderer.onTouch(event, curPage.id, this)) {
+                        isSwipingPage = false
+                        return true
+                    }
+                }
+
+                // 4. Check grid widgets (interactive controls claim gesture immediately so slider/knob drags never swipe pages!)
+                if (!useThemePageRenderer() && !useBespokeOverview() && ws != null) {
                     for (w in pageWidgets) {
                         if (w.bounds.contains(x, y) && w.onTouch(event, renderCtx, ws)) {
                             claimedWidget = w
@@ -620,6 +671,10 @@ class DashboardView(
             }
 
             MotionEvent.ACTION_MOVE -> {
+                val curPage = currentPage()
+                if (curPage != null && useThemePageRenderer() && (curPage.id == "touchpad" || curPage.id == "controls")) {
+                    if (pageRenderer.onTouch(event, curPage.id, this)) return true
+                }
                 val cw = claimedWidget
                 if (cw != null && ws != null) {
                     cw.onTouch(event, renderCtx, ws)
@@ -659,8 +714,14 @@ class DashboardView(
                     return true
                 }
 
+                val curPage = currentPage()
+                if (curPage != null && useThemePageRenderer() && !isSwipingPage) {
+                    if (pageRenderer.onTouch(event, curPage.id, this)) return true
+                }
+
                 if (event.actionMasked == MotionEvent.ACTION_UP && !isSwipingPage && useBespokeOverview()) {
-                    val dest = overviewRenderer.hitTest(x, y)
+                    val leftOff = lastThemeBounds?.content?.left ?: 0f
+                    val dest = overviewRenderer.hitTest(x - leftOff, y)
                     if (dest != null) {
                         onHaptic(false)
                         navigateToPage(dest, animate = true)

@@ -152,12 +152,17 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             else -> {
                 val id = payload.optString("id", saverParams.id)
                 val meta = ScreensaverCatalog.byId(id)
-                val variant = payload.optString("variant", "").ifEmpty { meta.defaultVariant }
+                val requestedVariant = payload.optString("variant", "")
+                val variant = if (requestedVariant.isNotEmpty()) requestedVariant else meta.defaultVariant
                 val overlay = payload.optString("overlay", saverParams.overlay)
                 val quality = payload.optString("quality", saverParams.quality)
                 val greeting = payload.optString("greeting", saverParams.greeting)
                 val seed = payload.optInt("seed", saverParams.seed)
-                saverParams = saverParams.copy(id = meta.id, variant = variant, overlay = overlay, quality = quality, greeting = greeting, seed = seed)
+                val activeStyle = ThemeCatalog.byId(currentConfig.activeThemeId).style
+                saverParams = saverParams.copy(
+                    id = meta.id, variant = variant, overlay = overlay, quality = quality,
+                    greeting = greeting, seed = seed, activeThemeStyle = activeStyle
+                )
                 enterScreensaver(meta.id, variant)
             }
         }
@@ -187,7 +192,8 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
     private fun enterScreensaver(id: String, variant: String) {
         val meta = ScreensaverCatalog.byId(id)
         val effQuality = if (latestBatTempC >= saverParams.thermalWarnC) "eco" else saverParams.quality
-        saverParams = saverParams.copy(id = meta.id, variant = variant)
+        val activeStyle = ThemeCatalog.byId(currentConfig.activeThemeId).style
+        saverParams = saverParams.copy(id = meta.id, variant = variant, activeThemeStyle = activeStyle)
         ambientState = AmbientState.SCREENSAVER_ACTIVE
 
         // Save & optionally dim window brightness (restored cleanly on exit)
@@ -214,6 +220,19 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             gv.select(meta.id, variant, effQuality)
             gv.visibility = View.VISIBLE
             gv.onResume()
+            // For liquid_time, float a crisp transparent clock overlay over the live GL optical lens!
+            if (meta.id == "liquid_time") {
+                var lo = saverCanvasView
+                if (lo == null) {
+                    lo = CanvasScreensaverView(this) { exitScreensaver() }
+                    rootContainer.addView(lo, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+                    saverCanvasView = lo
+                }
+                lo.configure(saverParams.copy(id = "liquid_time_overlay", quality = effQuality), latestCpuLabel, latestTempLabel)
+                lo.visibility = View.VISIBLE
+                lo.bringToFront()
+                lo.startLoop()
+            }
         } else {
             saverGLView?.onPause()
             saverGLView?.visibility = View.GONE

@@ -14,6 +14,7 @@ type ScreensaverSpec struct {
 	Name        string   `json:"name"`
 	Category    string   `json:"category"` // Lightweight | Moderate | GPU
 	Renderer    string   `json:"renderer"` // canvas | gles2
+	Group       string   `json:"group"`    // universal | theme id
 	Description string   `json:"description"`
 	Variants    []string `json:"variants"`
 	Interactive bool     `json:"interactive"`
@@ -68,7 +69,22 @@ var Catalog = []ScreensaverSpec{
 	{ID: "music_visualizer", Name: "Music Visualizer", Category: "Moderate", Renderer: "canvas", Description: "Circular spectrum & oscilloscope (explicit Demo Wave when no mic/audio tap)", Variants: []string{"circular", "bars", "oscilloscope"}, Interactive: false},
 	{ID: "rain_on_glass", Name: "Rain on Glass", Category: "GPU", Renderer: "gles2", Description: "Refractive teardrop water droplets over blurred warm city bokeh", Variants: []string{"city_bokeh", "forest", "dusk"}, Interactive: false},
 	{ID: "dot_matrix_clock", Name: "Dot Matrix Clock", Category: "Lightweight", Renderer: "canvas", Description: "Industrial 5×7 dot-matrix LED clock with optional telemetry footer", Variants: []string{"mono", "red_led", "amber_led", "green_crt", "white_led"}, Interactive: false},
-	{ID: "generative_art", Name: "Generative Art", Category: "Moderate", Renderer: "canvas", Description: "Deterministic seeded harmonographs, Lissajous & spirograph art", Variants: []string{"editorial", "blueprint", "gold_ink", "mono"}, Interactive: false},
+	{ID: "generative_art", Name: "Generative Art", Category: "Moderate", Renderer: "canvas", Group: "universal", Description: "Deterministic seeded harmonographs, Lissajous & spirograph art", Variants: []string{"editorial", "blueprint", "gold_ink", "mono"}, Interactive: false},
+	// 14 Theme-Signature Screensavers (2 per design system)
+	{ID: "expressive_playground", Name: "Expressive Playground", Category: "Moderate", Renderer: "canvas", Group: "material3_expressive", Description: "Choreographed organic morphing Material shapes (interactive)", Variants: []string{"tonal"}, Interactive: true},
+	{ID: "elastic_clock", Name: "Elastic Clock", Category: "Lightweight", Renderer: "canvas", Group: "material3_expressive", Description: "Expressive breathing pill clock with tonal palettes", Variants: []string{"tonal"}, Interactive: false},
+	{ID: "glass_orbits", Name: "Glass Orbits", Category: "GPU", Renderer: "gles2", Group: "liquid_glass", Description: "Refractive SDF optical spheres orbiting over silk gradients (interactive)", Variants: []string{"twilight", "alpine"}, Interactive: true},
+	{ID: "liquid_time", Name: "Liquid Time", Category: "GPU", Renderer: "gles2", Group: "liquid_glass", Description: "Floating airy clock over refractive rounded glass capsule", Variants: []string{"twilight"}, Interactive: false},
+	{ID: "glyph_symphony", Name: "Glyph Symphony", Category: "Lightweight", Renderer: "canvas", Group: "nothing_os", Description: "Original DockPanel geometric white/red light choreography + dot clock", Variants: []string{"red"}, Interactive: false},
+	{ID: "dot_field", Name: "Dot Field", Category: "Moderate", Renderer: "canvas", Group: "nothing_os", Description: "Interactive procedural dot-matrix wave field with red ripple crests", Variants: []string{"mono"}, Interactive: true},
+	{ID: "brutal_motion", Name: "Brutal Motion", Category: "Moderate", Renderer: "canvas", Group: "neo_brutalism", Description: "Choreographed kinetic poster with thick outlines & hard shadows", Variants: []string{"pop"}, Interactive: false},
+	{ID: "poster_clock", Name: "Poster Clock", Category: "Lightweight", Renderer: "canvas", Group: "neo_brutalism", Description: "Giant asymmetric editorial block clock with hard offset shadows", Variants: []string{"pop"}, Interactive: false},
+	{ID: "ghost_terminal", Name: "Ghost Terminal", Category: "Lightweight", Renderer: "canvas", Group: "retro_terminal", Description: "Labeled ambient phosphor terminal readout & ASCII emblem (no commands)", Variants: []string{"green", "amber", "white"}, Interactive: false},
+	{ID: "phosphor_scope", Name: "Phosphor Scope", Category: "Moderate", Renderer: "canvas", Group: "retro_terminal", Description: "Vintage CRT oscilloscope Lissajous trace (labeled procedural)", Variants: []string{"green", "amber"}, Interactive: false},
+	{ID: "still_time", Name: "Still Time", Category: "Lightweight", Renderer: "canvas", Group: "minimal_monochrome", Description: "Ultra-efficient Swiss gallery typographic clock", Variants: []string{"black", "charcoal", "white"}, Interactive: false},
+	{ID: "one_line", Name: "One Line", Category: "Lightweight", Renderer: "canvas", Group: "minimal_monochrome", Description: "Meditative single continuous Lissajous spline line artwork", Variants: []string{"black", "white"}, Interactive: false},
+	{ID: "graphic_chaos", Name: "Graphic Chaos", Category: "Moderate", Renderer: "canvas", Group: "maximalism", Description: "Curated multi-scene editorial poster collage with diagonal motifs", Variants: []string{"editorial"}, Interactive: false},
+	{ID: "chromatic_kaleidoscope", Name: "Chromatic Kaleidoscope", Category: "Moderate", Renderer: "canvas", Group: "maximalism", Description: "8-fold radial evolving graphic motif kaleidoscope", Variants: []string{"pop"}, Interactive: false},
 }
 
 func IsValidID(id string) bool {
@@ -78,6 +94,15 @@ func IsValidID(id string) bool {
 		}
 	}
 	return false
+}
+
+func DefaultVariantFor(id string) string {
+	for _, s := range Catalog {
+		if s.ID == id && len(s.Variants) > 0 {
+			return s.Variants[0]
+		}
+	}
+	return ""
 }
 
 func DefaultConfig() Config {

@@ -1456,6 +1456,8 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 		}
 		if body.Variant != "" {
 			cfg.ActiveVariant = body.Variant
+		} else if body.ID != "" {
+			cfg.ActiveVariant = ambient.DefaultVariantFor(cfg.ActiveID)
 		}
 		if body.Overlay != "" {
 			cfg.OverlayMode = body.Overlay

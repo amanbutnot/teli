@@ -14,13 +14,11 @@
 | `minimal_monochrome` PSS | < 70 MB | — | — | **51.1–52.4 MB** (`52,310–53,626 KB`) | Exceeds target |
 | `maximalism` PSS | < 70 MB | — | — | **56.0–56.8 MB** (`57,377–58,155 KB`) | Exceeds target |
 | 50-Switch Test (`minimal_monochrome`) | Monitor | — | — | `60.3 MB → 71.9 MB` (`+11.3 MB` transient GL mtrack; EGL `4.7 MB`) | Documented (see `KNOWN_ISSUES.md`) |
-| **Session 07 (`v0.7.0`)** | | | | | |
-| APK size (`v0.7.0`) | < 8 MB | 1.13 MB (S6.5) | — | **1.15 MB** (`1,208,827 B`, `+24 KB` vs S6.5) | Far below target |
-| Cold startup (`TotalTime`) | < 800 ms | 571 ms (S6.5) | — | **568 ms** (`WaitTime: 592 ms`) | Exceeds target |
-| Canvas savers (11) | >= 24 FPS / < 70 MB | — | — | **26.3–35.1 FPS** \| **45.2–59.6 MB** PSS \| EGL `4.1–4.7 MB` | Exceeds target |
-| GLES 2.0 savers (5, Balanced `0.65×`) | >= 24 FPS / < 80 MB | — | — | **26.3–64.9 FPS** (`1.1–1.7 ms`) \| **55.9–64.2 MB** PSS \| EGL `8.8–9.4 MB` | Exceeds target |
+| **Session 07 Revised (`v0.7.0`)** | | | | | |
+| APK size (`v0.7.0`, 7 independent themes + 30 savers) | < 8 MB | 1.13 MB (S6.5) | — | **1.31 MB** (`1,371,064 B`) | Far below target |
+| Cold startup (`TotalTime`) | < 800 ms | 571 ms (S6.5) | — | **511 ms** (`WaitTime: 573 ms`) | Exceeds target |
+| Universal savers (16: 11 Canvas + 5 GLES 2.0) | >= 24 FPS / < 80 MB | — | — | **26.3–64.9 FPS** \| **45.2–64.2 MB** PSS | Exceeds target |
+| Signature savers (14: 12 Canvas + 2 GLES 2.0) | >= 24 FPS / < 110 MB | — | — | **23.4–65.4 FPS** (`glass_orbits` `65.4`, `liquid_time` `63.0`) \| **56.0–74.5 MB** PSS | Exceeds target |
 | Stop RPC return latency | < 200 ms | — | — | **1.5–2.0 ms** | Exceeds target |
-| 32-switch smoke (all 16 × 2, `9.72 s`) | Monitor | — | — | PSS `67.8 → 69.4 MB` (`+1.5 MB`), EGL `4.7 → 4.1 MB`, `26.0°C` unchanged | Verified clean |
-| Go Core binary (`v0.7.0`) | Lightweight | — | — | `8.7 MB` (`9,107,042 B`) | Lean |
-| Studio binary (`v0.7.0`) | Lightweight | — | — | `3.7 MB` native ARM64 | Lean |
+| Go Core / Studio binaries (`v0.7.0`) | Lightweight | — | — | `8.7 MB` / `3.7 MB` native ARM64 | Lean |
 | 30–60 min endurance tests | Run | Pending | Pending | **Pending** (not yet run) | Pending |

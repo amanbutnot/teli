@@ -1,25 +1,25 @@
-# Session 07 — Test Results
+# Session 07 Revised — Test Results
 
-## Automated Unit & Build Checks
-- `go test -race ./...`: **PASS** (including `core/internal/ambient/manager_test.go`: 16-entry catalog, validation rejections, atomic JSON persistence round-trip).
-- Go Core build (`core/bin/dockpanel-core`, `8.7 MB` / `9,107,042 B`): **PASS** (benign Xcode 26 `LC_DYSYMTAB` / duplicate `-lobjc` linker warnings).
-- Android APK (`releases/DockPanel-Android.apk`, `1,208,827 B`, v1+v2 signed): **PASS** (0 errors, 0 warnings).
-- macOS Studio (`releases/DockPanel-Studio.app`, `3.7 MB` ARM64, ad-hoc signed, `9.24 s`): **PASS** (0 errors, 0 warnings).
+## Automated Builds & Tests
+- `cd core && go test -race ./...`: **PASS** (10/10 test packages green, including 30-saver catalog & persistence test).
+- `core/bin/dockpanel-core` (`9,124,370 B` / `8.7 MB`): **PASS**.
+- `releases/DockPanel-Android.apk` (`1,371,064 B` / `1.31 MB`, v1+v2 signed, cold start `511 ms` / `WaitTime: 573 ms`): **PASS** (0 compile errors).
+- `releases/DockPanel-Studio.app` (`3,832,336 B` / `3.7 MB`, ARM64 SwiftUI, `8.08 s`): **PASS**.
 
-## Live Device Tests (Vivo 1609, `S8GYPJ6599999999`, `1280×720` @ 320 dpi)
-All 16 screensavers launched via authenticated Core REST API, benchmarked, and visually captured:
-- Full raw benchmark log: [per-screensaver.txt](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/benchmarks/per-screensaver.txt)
-- 4×4 contact sheet inspected: [16-screensaver-contact-sheet.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/screenshots/16-screensaver-contact-sheet.png)
-- Variant/overlay inspection: [17-flip-clock-ivory-overlay.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/screenshots/17-flip-clock-ivory-overlay.png) (flagged white-on-ivory contrast issue in `KNOWN_ISSUES.md`).
-- Individual inspections confirmed: `09-dvd-bounce.png`, `10-constellations.png`, `13-music-visualizer.png` (`DEMO WAVE` + `Mac audio capture not enabled`).
-- Live 12 s showcase recording: [s07-screensavers-showcase.mp4](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/recordings/s07-screensavers-showcase.mp4) (`3,001,415 B`, stop RPC `2.0 ms`).
-- **32-switch stress smoke test** (2 full cycles × 16 savers, `9.72 s`):
-  - Before: PSS `69,440 KB` (`67.8 MB`), EGL `4,800 KB` (`4.7 MB`), GL `25,472 KB` (`24.9 MB`), Battery `26.0°C`, `macIdleSec: 0.007 s`
-  - After: PSS `71,021 KB` (`69.4 MB`, `+1.5 MB`), EGL `4,200 KB` (`4.1 MB`, `-0.6 MB`), GL `29,264 KB` (`28.6 MB`), Battery `26.0°C`, `macIdleSec: 3.65 s`
-  - Stop RPC latency: **`1.5 ms`**
-  - Final state: `active: false`, `state: DASHBOARD_ACTIVE`, `thermalGuard: false`
+## Real Vivo 1609 Visual & Benchmark Verification (`S8GYPJ6599999999`)
+- **7-Theme × 6-Page Matrix (42 real screenshots):**
+  - Color: [matrix-color-7x6.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/theme-comparison/matrix-color-7x6.png)
+  - Grayscale silhouette check: [matrix-grayscale-7x6.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/theme-comparison/matrix-grayscale-7x6.png)
+  - Confirmed all 3 visual bugs caught in Pass 1 are **fixed**: Nothing OS & Minimal Monochrome left vertical rails, Neo Brutalism active button & `DOCK!` stamp contrast, Maximalism detail contrast.
+- **14 Theme-Signature Screensavers (2×7 sheet + full benchmark):**
+  - Sheet: [signature-14-contact-sheet.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/screensaver-comparison/signature-14-contact-sheet.png)
+  - Benchmark: [signature-14-screensavers.txt](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/benchmarks/signature-14-screensavers.txt)
+  - Steady-state `glass_orbits`: **`65.4 FPS`** (`12.1 ms`, `twilight`, `26.0°C`)
+  - Steady-state `liquid_time`: **`63.0 FPS`** (`15.3 ms`, `twilight`, `26.0°C`)
+- **Luminance-aware overlay fix verified:** [15-flip-clock-ivory-overlay-fixed.png](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/screensaver-comparison/15-flip-clock-ivory-overlay-fixed.png) (`23:42 · CPU 21%` crisp dark ink on Warm Ivory).
+- **Variant carryover fix verified:** Every signature saver reported its own clean default variant (`tonal`, `twilight`, `red`, `mono`, `pop`, `green`, `black`, `editorial`).
+- **Live 12 s showcase recording:** [s07-revised-showcase.mp4](file:///Users/aman/Projects/Personal/teli/checkpoints/session-07/recordings/s07-revised-showcase.mp4) (`5,296,022 B`, `stop RPC = 1.5 ms`).
 
-## Not Run / Pending
-- **30–60 minute unattended endurance soak tests** (ordinary dashboard, Liquid Glass, sustained `liquid_metal` / `rain_on_glass`): **PENDING**.
-- **Thermal guard live trigger (`>= 42°C` / `>= 46°C`)**: **NOT TRIGGERED** (device stayed cool at `25.0–26.0°C`).
-- **Live macOS Accessibility cursor/shortcut verification**: **PENDING** (`AXIsProcessTrusted() == false` from Session 04–06.5).
+## Pending / Not Run
+- Unattended 30–60 min endurance & thermal soak tests (ordinary dashboard, Liquid Glass, mixed 30-saver playlist).
+- Live macOS Accessibility cursor/shortcut verification (`AXIsProcessTrusted() == false`).

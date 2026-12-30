@@ -1,0 +1,16 @@
+=== SESSION 07C 14 SIGNATURE SCREENSAVERS BENCHMARK (Vivo 1609 Mali-T860) ===
+expressive_playground    | var=tonal      | FPS= 23.4 | ms= 0.0 | PSS= 56.0MB | EGL= 4.1MB | GL=22.4MB | T=26.0C
+elastic_clock            | var=tonal      | FPS= 29.1 | ms= 0.0 | PSS= 59.1MB | EGL= 4.7MB | GL=25.5MB | T=26.0C
+glass_orbits             | var=twilight   | FPS=  0.0 | ms= 0.0 | PSS= 68.9MB | EGL= 9.4MB | GL=27.9MB | T=26.0C
+liquid_time              | var=twilight   | FPS= 63.0 | ms=15.3 | PSS= 69.8MB | EGL= 8.8MB | GL=29.3MB | T=26.0C
+glyph_symphony           | var=red        | FPS= 30.0 | ms= 0.0 | PSS= 65.0MB | EGL= 4.1MB | GL=29.3MB | T=26.0C
+dot_field                | var=mono       | FPS= 29.6 | ms= 0.0 | PSS= 66.6MB | EGL= 4.1MB | GL=30.8MB | T=26.0C
+brutal_motion            | var=pop        | FPS= 29.7 | ms= 0.0 | PSS= 66.5MB | EGL= 4.1MB | GL=30.8MB | T=26.0C
+poster_clock             | var=pop        | FPS= 31.0 | ms= 0.0 | PSS= 67.0MB | EGL= 4.1MB | GL=31.4MB | T=26.0C
+ghost_terminal           | var=green      | FPS= 29.6 | ms= 0.0 | PSS= 67.1MB | EGL= 4.1MB | GL=31.4MB | T=26.0C
+phosphor_scope           | var=green      | FPS= 30.2 | ms= 0.0 | PSS= 70.7MB | EGL= 4.1MB | GL=34.5MB | T=26.0C
+still_time               | var=black      | FPS= 29.6 | ms= 0.0 | PSS= 70.0MB | EGL= 4.1MB | GL=34.5MB | T=26.0C
+one_line                 | var=black      | FPS= 31.2 | ms= 0.0 | PSS= 70.8MB | EGL= 4.1MB | GL=35.0MB | T=26.0C
+graphic_chaos            | var=editorial  | FPS= 29.9 | ms= 0.0 | PSS= 74.5MB | EGL= 4.1MB | GL=38.8MB | T=26.0C
+chromatic_kaleidoscope   | var=pop        | FPS= 32.2 | ms= 0.0 | PSS= 74.5MB | EGL= 4.1MB | GL=38.8MB | T=26.0C
+RESTORED: {'active': False, 'state': 'DASHBOARD_ACTIVE', 'currentId': 'flip_clock', 'currentVariant': 'ivory', 'measuredFps': 0, 'frameTimeMs': 0, 'macIdleSec': 29.213550458, 'batteryTempC': 26, 'thermalGuard': False}
