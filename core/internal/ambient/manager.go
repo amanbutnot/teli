@@ -46,8 +46,10 @@ type State struct {
 	State          string  `json:"state"`
 	CurrentID      string  `json:"currentId"`
 	CurrentVariant string  `json:"currentVariant"`
-	MeasuredFPS    float64 `json:"measuredFps"`
-	FrameTimeMs    float64 `json:"frameTimeMs"`
+	MeasuredFPS     float64 `json:"measuredFps"`
+	FPSState        string  `json:"fpsState"` // warming_up | measuring | ready
+	PresentedFPSCap float64 `json:"presentedFpsCap"`
+	FrameTimeMs     float64 `json:"frameTimeMs"`
 	MacIdleSec     float64 `json:"macIdleSec"`
 	BatteryTempC   float64 `json:"batteryTempC"`
 	ThermalGuard   bool    `json:"thermalGuard"`

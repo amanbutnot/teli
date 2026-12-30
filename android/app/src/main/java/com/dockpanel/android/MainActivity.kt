@@ -38,26 +38,45 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
     private var lastTouchMs = SystemClock.elapsedRealtime()
     private var savedBrightness = -1f
     private var latestBatTempC = 0f
+    private var latestMacIdleSec = 0.0
+    private var saverEnteredAtMs = 0L
+    private var displayStreamingActive = false
     private var latestCpuLabel = ""
     private var latestTempLabel = ""
     private val ambientHandler = android.os.Handler(android.os.Looper.getMainLooper())
     private val idleWatchdog = object : Runnable {
         override fun run() {
             val now = SystemClock.elapsedRealtime()
-            val idleSec = (now - lastTouchMs) / 1000L
-            if (ambientState == AmbientState.DASHBOARD_ACTIVE && saverParams.idleEnabled && idleSec >= saverParams.idleTimeoutSec) {
+            val phoneIdleSec = (now - lastTouchMs) / 1000.0
+            val timeout = saverParams.idleTimeoutSec.toDouble()
+            val shouldEnter = when {
+                !saverParams.idleEnabled || displayStreamingActive -> false
+                saverParams.activationMode == "disabled" || saverParams.activationMode == "manual" -> false
+                saverParams.activationMode == "mac_idle" -> latestMacIdleSec >= timeout
+                saverParams.activationMode == "both" -> phoneIdleSec >= timeout && latestMacIdleSec >= timeout
+                saverParams.activationMode == "either" -> phoneIdleSec >= timeout || latestMacIdleSec >= timeout
+                else -> phoneIdleSec >= timeout // phone_idle
+            }
+            if (ambientState == AmbientState.DASHBOARD_ACTIVE && shouldEnter) {
                 enterScreensaver(saverParams.id, saverParams.variant)
             }
             if (ambientState == AmbientState.SCREENSAVER_ACTIVE) {
-                // Thermal guard: downgrade quality or switch to lightweight clock if Vivo battery gets warm
+                // Thermal guard: switch to lightweight clock if Vivo battery gets warm
                 val guard = latestBatTempC >= saverParams.thermalLimitC
                 if (guard) {
                     enterScreensaver("dot_matrix_clock", "mono")
                 }
-                val fps = if (ScreensaverCatalog.byId(saverParams.id).isGL) (saverGLView?.measuredFps ?: 0.0) else (saverCanvasView?.measuredFps ?: 0.0)
-                val fms = if (ScreensaverCatalog.byId(saverParams.id).isGL) (saverGLView?.lastFrameMs ?: 0f) else 0f
+                val isGl = ScreensaverCatalog.byId(saverParams.id).isGL
+                val fps = if (isGl) (saverGLView?.measuredFps ?: 0.0) else (saverCanvasView?.measuredFps ?: 0.0)
+                val fms = if (isGl) (saverGLView?.lastFrameMs ?: 0f) else 0f
+                val ageMs = now - saverEnteredAtMs
+                val fpsState = when {
+                    ageMs < 900L || fps <= 0.1 -> "warming_up"
+                    ageMs < 2200L -> "measuring"
+                    else -> "ready"
+                }
                 if (::connectionManager.isInitialized) {
-                    connectionManager.sendScreensaverState(true, ambientState.name, saverParams.id, saverParams.variant, fps, fms, latestBatTempC, guard)
+                    connectionManager.sendScreensaverState(true, ambientState.name, saverParams.id, saverParams.variant, fps, fms, latestBatTempC, guard, fpsState)
                 }
             }
             ambientHandler.postDelayed(this, 2000L)
@@ -178,6 +197,7 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             seed = p.optInt("genArtSeed", saverParams.seed),
             idleEnabled = p.optBoolean("idleEnabled", saverParams.idleEnabled),
             idleTimeoutSec = p.optInt("idleTimeoutSec", saverParams.idleTimeoutSec),
+            activationMode = p.optString("activationMode", saverParams.activationMode),
             nightDim = p.optBoolean("nightDimEnabled", saverParams.nightDim),
             nightBrightness = p.optDouble("nightBrightness", saverParams.nightBrightness.toDouble()).toFloat(),
             exitOnTap = p.optBoolean("exitOnTap", saverParams.exitOnTap),
@@ -194,6 +214,7 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
         val effQuality = if (latestBatTempC >= saverParams.thermalWarnC) "eco" else saverParams.quality
         val activeStyle = ThemeCatalog.byId(currentConfig.activeThemeId).style
         saverParams = saverParams.copy(id = meta.id, variant = variant, activeThemeStyle = activeStyle)
+        saverEnteredAtMs = SystemClock.elapsedRealtime()
         ambientState = AmbientState.SCREENSAVER_ACTIVE
 
         // Save & optionally dim window brightness (restored cleanly on exit)
@@ -247,7 +268,7 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             cv.startLoop()
         }
         if (::connectionManager.isInitialized) {
-            connectionManager.sendScreensaverState(true, ambientState.name, meta.id, variant, 0.0, 0f, latestBatTempC, latestBatTempC >= saverParams.thermalLimitC)
+            connectionManager.sendScreensaverState(true, ambientState.name, meta.id, variant, 0.0, 0f, latestBatTempC, latestBatTempC >= saverParams.thermalLimitC, "warming_up")
         }
     }
 

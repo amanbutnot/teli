@@ -173,13 +173,25 @@ class ConnectionManager(
         synchronized(lock) { renderFps = fps }
     }
 
-    fun sendScreensaverState(active: Boolean, state: String, id: String, variant: String, fps: Double, frameMs: Float, tempC: Float, thermalGuard: Boolean) {
+    fun sendScreensaverState(
+        active: Boolean,
+        state: String,
+        id: String,
+        variant: String,
+        fps: Double,
+        frameMs: Float,
+        tempC: Float,
+        thermalGuard: Boolean,
+        fpsState: String = "ready"
+    ) {
         val p = JSONObject()
             .put("active", active)
             .put("state", state)
             .put("currentId", id)
             .put("currentVariant", variant)
             .put("measuredFps", fps)
+            .put("fpsState", fpsState)
+            .put("presentedFpsCap", 61.02)
             .put("frameTimeMs", frameMs.toDouble())
             .put("batteryTempC", tempC.toDouble())
             .put("thermalGuard", thermalGuard)

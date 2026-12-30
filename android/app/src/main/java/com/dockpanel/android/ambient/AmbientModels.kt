@@ -14,6 +14,7 @@ data class ScreensaverParams(
     val variant: String = "black",
     val quality: String = "balanced", // eco | balanced | high | auto
     val overlay: String = "none",     // none | clock | clock_cpu | clock_temp
+    val activationMode: String = "phone_idle", // phone_idle | mac_idle | both | either | manual | disabled
     val appearanceMode: String = "original", // original | follow_theme | custom
     val activeThemeStyle: String = "expressive",
     val greeting: String = "hello",
