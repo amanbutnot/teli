@@ -20,14 +20,17 @@ import (
 	"dockpanel/core/internal/assets"
 	"dockpanel/core/internal/control"
 	"dockpanel/core/internal/dashboard"
+	"dockpanel/core/internal/display"
+	"dockpanel/core/internal/media"
 	"dockpanel/core/internal/metrics"
 	"dockpanel/core/internal/profiles"
 	"dockpanel/core/internal/protocol"
+	"dockpanel/core/internal/utilities"
 	"dockpanel/core/internal/ws"
 )
 
 const (
-	CoreVersion         = "0.7.0"
+	CoreVersion         = "0.8.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -209,6 +212,8 @@ type Hub struct {
 	profilesStore *profiles.Store
 	assetsMgr     *assets.Manager
 	ambientMgr    *ambient.Manager
+	utilitiesMgr  *utilities.Manager
+	displaySrv    *display.Server
 	tpEvents      atomic.Int64
 	tpLastProcUs  atomic.Int64
 	tpPermErrors  atomic.Int64
@@ -235,7 +240,14 @@ func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
 		profilesStore: profiles.NewStore(profiles.DefaultPath()),
 		assetsMgr:     assets.NewManager(assets.DefaultDir()),
 		ambientMgr:    ambient.NewManager(ambient.DefaultPath()),
+		utilitiesMgr:  utilities.NewManager(utilities.DefaultPath()),
+		displaySrv:    display.NewServer(8767),
 		events:        make([]EventEntry, 0, MaxEventLogEntries),
+	}
+	if err := h.displaySrv.Start(); err != nil {
+		log.Printf("display stream server (:8767) warning: %v", err)
+	} else {
+		log.Printf("DockPanel Display binary stream listening on tcp://127.0.0.1:8767")
 	}
 	h.actionsEng = actions.NewEngine(
 		func(pageID string) {
@@ -1523,6 +1535,151 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 			}
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "config": cfg})
+	})
+
+	mux.HandleFunc("/api/utilities", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, h.utilitiesMgr.Snapshot())
+	})
+
+	mux.HandleFunc("/api/utilities/focus", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Cmd      string `json:"cmd"`
+			FocusSec int    `json:"focusSec"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "focus": h.utilitiesMgr.FocusCommand(body.Cmd, body.FocusSec)})
+	})
+
+	mux.HandleFunc("/api/utilities/notes", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var n utilities.Note
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&n); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "note": h.utilitiesMgr.UpsertNote(n)})
+	})
+
+	mux.HandleFunc("/api/utilities/notes/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": h.utilitiesMgr.DeleteNote(body.ID)})
+	})
+
+	mux.HandleFunc("/api/utilities/reminders", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var rem utilities.Reminder
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&rem); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "reminder": h.utilitiesMgr.UpsertReminder(rem)})
+	})
+
+	mux.HandleFunc("/api/utilities/reminders/delete", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			ID string `json:"id"`
+		}
+		_ = json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": h.utilitiesMgr.DeleteReminder(body.ID)})
+	})
+
+	mux.HandleFunc("/api/utilities/weather", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost {
+			var body struct {
+				City string  `json:"city"`
+				Lat  float64 `json:"lat"`
+				Lon  float64 `json:"lon"`
+			}
+			if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			if err := h.utilitiesMgr.SetWeatherLocation(body.City, body.Lat, body.Lon); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "weather": h.utilitiesMgr.RefreshWeather(r.Context(), true)})
+			return
+		}
+		writeJSON(w, http.StatusOK, h.utilitiesMgr.RefreshWeather(r.Context(), r.URL.Query().Get("force") == "1"))
+	})
+
+	mux.HandleFunc("/api/media", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, media.QueryActive())
+	})
+
+	mux.HandleFunc("/api/media/cmd", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Provider string `json:"provider"`
+			Cmd      string `json:"cmd"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		if err := media.Command(body.Provider, body.Cmd); err != nil {
+			writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "state": media.QueryActive()})
+	})
+
+	mux.HandleFunc("/api/display", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, h.displaySrv.Stats())
+	})
+
+	mux.HandleFunc("/api/display/state", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var body struct {
+			Mode    string `json:"mode"`
+			Source  string `json:"source"`
+			Quality string `json:"quality"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&body); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.displaySrv.SetState(body.Mode, body.Source, body.Quality)
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "stats": h.displaySrv.Stats()})
+	})
+
+	mux.HandleFunc("/api/permissions", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"accessibilityOk": control.IsAccessibilityTrusted(),
+			"macIdleSec":      control.MacIdleSeconds(),
+			"screenRecording": "Check in Studio (CGPreflightScreenCaptureAccess)",
+		})
 	})
 
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {

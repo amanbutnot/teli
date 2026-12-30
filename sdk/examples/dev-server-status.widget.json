@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "example.dev_server_status",
+  "name": "Dev Server Status",
+  "category": "developer",
+  "description": "Checks a local loopback health endpoint on the Mac (read-only HTTP GET).",
+  "dataSource": {
+    "type": "http_json",
+    "url": "http://127.0.0.1:3000/health",
+    "intervalSec": 5,
+    "timeoutMs": 1500
+  },
+  "view": {
+    "kind": "status_card",
+    "title": "LOCAL SERVER",
+    "valueField": "status",
+    "okValue": "ok"
+  },
+  "permissions": ["loopback_http"]
+}

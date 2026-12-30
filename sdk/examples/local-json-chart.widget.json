@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "id": "example.local_json_chart",
+  "name": "Local JSON Series",
+  "category": "data",
+  "description": "Renders a bounded sparkline from a local JSON file managed on the Mac.",
+  "dataSource": {
+    "type": "local_json",
+    "path": "~/Library/Application Support/DockPanel/widgets/sample-series.json",
+    "arrayField": "values",
+    "maxPoints": 40,
+    "intervalSec": 10
+  },
+  "view": {
+    "kind": "sparkline",
+    "title": "CUSTOM SERIES"
+  },
+  "permissions": ["local_file_read"]
+}

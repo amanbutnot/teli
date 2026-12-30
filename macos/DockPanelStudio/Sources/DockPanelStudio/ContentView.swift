@@ -5,6 +5,8 @@ enum StudioSection: String, CaseIterable, Identifiable {
     case profiles = "Profiles"
     case themes = "Themes"
     case ambient = "Ambient Display"
+    case utilities = "Utilities & Media"
+    case display = "Display"
     case assets = "Assets"
     case actions = "Actions & Macros"
     case device = "Device Manager"
@@ -18,6 +20,8 @@ enum StudioSection: String, CaseIterable, Identifiable {
         case .profiles: return "square.stack.3d.up"
         case .themes: return "paintpalette"
         case .ambient: return "sparkles.rectangle.stack"
+        case .utilities: return "checklist"
+        case .display: return "display"
         case .assets: return "photo.on.rectangle"
         case .actions: return "bolt.fill"
         case .device: return "iphone.gen3"
@@ -48,7 +52,7 @@ struct ContentView: View {
                         Text(client.snapshot?.connected == true ? "Vivo 1609" : (client.coreReachable ? "Core Ready" : "Offline"))
                             .font(.caption.weight(.semibold))
                     }
-                    Text("Studio v0.7.0 • Core v\(client.snapshot?.coreVersion ?? "—")")
+                    Text("Studio v0.8.0 • Core v\(client.snapshot?.coreVersion ?? "—")")
                         .font(.caption2.monospaced())
                         .foregroundStyle(.secondary)
                 }
@@ -87,6 +91,10 @@ struct ContentView: View {
                     ThemesManagerView(store: store, client: client)
                 case .ambient:
                     AmbientStudioView(client: client)
+                case .utilities:
+                    UtilitiesStudioView(client: client)
+                case .display:
+                    DisplayManagerView(client: client)
                 case .assets:
                     AssetsManagerView(client: client)
                 case .actions:
