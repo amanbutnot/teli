@@ -200,6 +200,9 @@ class MainActivity : Activity(), DashboardView.HostCallbacks {
             currentConfig = currentConfig.copy(activePageId = pageId)
             configStore.saveAtomic(currentConfig)
         }
+        if (::connectionManager.isInitialized) {
+            connectionManager.subscribeForPage(pageId)
+        }
     }
 
     override fun onFpsMeasured(fps: Double) {

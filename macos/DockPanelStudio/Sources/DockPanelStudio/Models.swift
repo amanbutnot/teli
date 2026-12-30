@@ -55,6 +55,105 @@ struct ConfigAckPayload: Codable, Sendable {
     let applyMs: Int64
 }
 
+struct MetricsFullSnapshot: Codable, Sendable {
+    let seq: Int64
+    let ts: Int64
+    let uptimeSec: Int64
+    let cpu: CPUMetricsSummary
+    let memory: MemoryMetricsSummary
+    let gpu: GPUMetricsSummary
+    let thermal: ThermalMetricsSummary
+    let storage: StorageMetricsSummary
+    let network: NetworkMetricsSummary
+    let settings: CollectorSettingsModel
+    let capabilities: [MetricCapabilityModel]
+}
+
+struct CPUMetricsSummary: Codable, Sendable {
+    let available: Bool
+    let totalPct: Double
+    let userPct: Double
+    let systemPct: Double
+    let coreCount: Int
+    let perfCores: Int
+    let effCores: Int
+    let load1: Double
+}
+
+struct MemoryMetricsSummary: Codable, Sendable {
+    let available: Bool
+    let totalBytes: UInt64
+    let usedBytes: UInt64
+    let usedPct: Double
+    let wiredBytes: UInt64
+    let activeBytes: UInt64
+    let compressedBytes: UInt64
+    let swapUsedBytes: UInt64
+    let pressureLabel: String
+}
+
+struct GPUMetricsSummary: Codable, Sendable {
+    let available: Bool
+    let enabled: Bool
+    let model: String
+    let utilPct: Int
+    let rendererPct: Int
+    let tilerPct: Int
+    let inUseMemBytes: UInt64
+    let source: String
+}
+
+struct ThermalMetricsSummary: Codable, Sendable {
+    let pressureAvailable: Bool
+    let pressureLabel: String
+    let sensorsAvailable: Bool
+    let sensorsEnabled: Bool
+    let selectedSensor: String
+    let selectedCelsius: Double
+    let fanRpmAvailable: Bool
+}
+
+struct StorageMetricsSummary: Codable, Sendable {
+    let capAvailable: Bool
+    let ioAvailable: Bool
+    let totalBytes: UInt64
+    let usedBytes: UInt64
+    let availBytes: UInt64
+    let usedPct: Double
+    let readBps: Double
+    let writeBps: Double
+}
+
+struct NetworkMetricsSummary: Codable, Sendable {
+    let available: Bool
+    let interface: String
+    let downBps: Double
+    let upBps: Double
+    let totalRx: UInt64
+    let totalTx: UInt64
+}
+
+struct CollectorSettingsModel: Codable, Sendable {
+    var profile: String
+    var gpuEnabled: Bool
+    var tempSensorsEnabled: Bool
+    var selectedSensor: String
+    var selectedNetIface: String
+    var netUnit: String
+}
+
+struct MetricCapabilityModel: Codable, Sendable, Identifiable {
+    let id: String
+    let name: String
+    let unit: String
+    let source: String
+    let intervalMs: Int
+    let availability: String
+    let permission: String
+    let reliability: String
+    let notes: String?
+}
+
 struct HostInfo: Codable, Sendable {
     let hostName: String
     let hostModel: String

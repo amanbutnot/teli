@@ -163,6 +163,149 @@ class Primitives(private val density: Float) {
         canvas.drawPath(tmpPath, strokePaint)
     }
 
+    fun drawDualChart(
+        canvas: Canvas,
+        rect: RectF,
+        seriesA: FloatArray,
+        seriesB: FloatArray,
+        colorA: Int,
+        colorB: Int,
+        graphStyle: String
+    ) {
+        val n = maxOf(seriesA.size, seriesB.size)
+        if (n < 2 || rect.height() < dp(8f)) {
+            strokePaint.style = Paint.Style.STROKE
+            strokePaint.strokeWidth = dp(1f)
+            strokePaint.color = withAlpha(colorA, 70)
+            canvas.drawLine(rect.left, rect.bottom - dp(2f), rect.right, rect.bottom - dp(2f), strokePaint)
+            return
+        }
+        var maxV = 0.25f
+        for (v in seriesA) if (v > maxV) maxV = v
+        for (v in seriesB) if (v > maxV) maxV = v
+        maxV *= 1.15f
+
+        drawChartWithMax(canvas, rect, seriesA, maxV, colorA, graphStyle, true)
+        drawChartWithMax(canvas, rect, seriesB, maxV, colorB, graphStyle, false)
+    }
+
+    private fun drawChartWithMax(
+        canvas: Canvas,
+        rect: RectF,
+        values: FloatArray,
+        maxV: Float,
+        color: Int,
+        graphStyle: String,
+        withFill: Boolean
+    ) {
+        if (values.size < 2) return
+        tmpPath.reset()
+        fillPath.reset()
+        val stepX = rect.width() / (values.size - 1).coerceAtLeast(1)
+        var started = false
+        var prevX = rect.left
+        var prevY = rect.bottom
+        for (i in values.indices) {
+            val raw = values[i]
+            if (raw < 0f) {
+                started = false
+                continue
+            }
+            val px = rect.left + i * stepX
+            val py = rect.bottom - (raw / maxV).coerceIn(0f, 1f) * rect.height()
+            if (!started) {
+                tmpPath.moveTo(px, py)
+                if (withFill) {
+                    fillPath.moveTo(px, rect.bottom)
+                    fillPath.lineTo(px, py)
+                }
+                started = true
+            } else if (graphStyle == "sharp_step") {
+                tmpPath.lineTo(px, prevY)
+                tmpPath.lineTo(px, py)
+                if (withFill) {
+                    fillPath.lineTo(px, prevY)
+                    fillPath.lineTo(px, py)
+                }
+            } else {
+                val midX = (prevX + px) / 2f
+                tmpPath.cubicTo(midX, prevY, midX, py, px, py)
+                if (withFill) fillPath.cubicTo(midX, prevY, midX, py, px, py)
+            }
+            prevX = px
+            prevY = py
+        }
+        if (withFill && started) {
+            fillPath.lineTo(prevX, rect.bottom)
+            fillPath.close()
+            fillPaint.color = withAlpha(color, if (graphStyle == "sharp_step") 22 else 36)
+            canvas.drawPath(fillPath, fillPaint)
+        }
+        strokePaint.style = Paint.Style.STROKE
+        strokePaint.strokeWidth = dp(if (graphStyle == "sharp_step") 1.5f else 1.8f)
+        strokePaint.strokeCap = if (graphStyle == "sharp_step") Paint.Cap.SQUARE else Paint.Cap.ROUND
+        strokePaint.color = color
+        canvas.drawPath(tmpPath, strokePaint)
+    }
+
+    fun drawBarChart(
+        canvas: Canvas,
+        rect: RectF,
+        values: FloatArray,
+        primaryColor: Int,
+        secondaryColor: Int,
+        trackColor: Int,
+        splitIdx: Int,
+        radiusDp: Float
+    ) {
+        val n = values.size
+        if (n == 0) return
+        val gap = dp(4f)
+        val barW = ((rect.width() - gap * (n - 1)) / n).coerceAtLeast(dp(3f))
+        val r = dp(radiusDp)
+        for (i in 0 until n) {
+            val l = rect.left + i * (barW + gap)
+            val right = l + barW
+            tmpRect.set(l, rect.top, right, rect.bottom)
+            fillPaint.color = trackColor
+            canvas.drawRoundRect(tmpRect, r, r, fillPaint)
+            val frac = (values[i] / 100f).coerceIn(0f, 1f)
+            if (frac > 0.01f) {
+                val h = rect.height() * frac
+                tmpRect.set(l, rect.bottom - h, right, rect.bottom)
+                fillPaint.color = if (i < splitIdx) secondaryColor else primaryColor
+                canvas.drawRoundRect(tmpRect, r, r, fillPaint)
+            }
+        }
+    }
+
+    fun drawStackedBar(
+        canvas: Canvas,
+        rect: RectF,
+        fractions: FloatArray,
+        colors: IntArray,
+        trackColor: Int,
+        radiusDp: Float
+    ) {
+        val r = dp(radiusDp)
+        fillPaint.color = trackColor
+        canvas.drawRoundRect(rect, r, r, fillPaint)
+        canvas.save()
+        tmpPath.reset()
+        tmpPath.addRoundRect(rect, r, r, Path.Direction.CW)
+        canvas.clipPath(tmpPath)
+        var x = rect.left
+        for (i in fractions.indices) {
+            val w = rect.width() * fractions[i].coerceIn(0f, 1f)
+            if (w > 0.5f) {
+                fillPaint.color = colors[i]
+                canvas.drawRect(x, rect.top, x + w, rect.bottom, fillPaint)
+                x += w
+            }
+        }
+        canvas.restore()
+    }
+
     fun drawRotaryKnob(
         canvas: Canvas,
         cx: Float,

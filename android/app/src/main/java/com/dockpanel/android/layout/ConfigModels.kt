@@ -407,6 +407,46 @@ data class DockPanelConfig(
                         primary = false,
                         landscape = GridLayout(12, 6, listOf(w("diag_panel", "diagnostics_panel", "DIAGNOSTICS", 0, 0, 12, 6))),
                         portrait = GridLayout(6, 10, listOf(w("p_diag_panel", "diagnostics_panel", "DIAGNOSTICS", 0, 0, 6, 10)))
+                    ),
+                    PageConfig(
+                        id = "cpu_detail",
+                        title = "CPU Detail",
+                        icon = "pulse",
+                        primary = false,
+                        landscape = GridLayout(12, 6, listOf(w("det_cpu", "cpu_detail", "CPU & PER-CORE (M4)", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_det_cpu", "cpu_detail", "CPU & PER-CORE (M4)", 0, 0, 6, 10)))
+                    ),
+                    PageConfig(
+                        id = "mem_detail",
+                        title = "Memory Detail",
+                        icon = "pulse",
+                        primary = false,
+                        landscape = GridLayout(12, 6, listOf(w("det_mem", "mem_detail", "UNIFIED MEMORY", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_det_mem", "mem_detail", "UNIFIED MEMORY", 0, 0, 6, 10)))
+                    ),
+                    PageConfig(
+                        id = "net_detail",
+                        title = "Network Detail",
+                        icon = "pulse",
+                        primary = false,
+                        landscape = GridLayout(12, 6, listOf(w("det_net", "net_detail", "NETWORK THROUGHPUT", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_det_net", "net_detail", "NETWORK THROUGHPUT", 0, 0, 6, 10)))
+                    ),
+                    PageConfig(
+                        id = "storage_detail",
+                        title = "Storage Detail",
+                        icon = "pulse",
+                        primary = false,
+                        landscape = GridLayout(12, 6, listOf(w("det_sto", "storage_detail", "SSD STORAGE (APFS)", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_det_sto", "storage_detail", "SSD STORAGE (APFS)", 0, 0, 6, 10)))
+                    ),
+                    PageConfig(
+                        id = "gpu_detail",
+                        title = "GPU & Thermal",
+                        icon = "pulse",
+                        primary = false,
+                        landscape = GridLayout(12, 6, listOf(w("det_gpu", "gpu_detail", "GPU & THERMALS", 0, 0, 12, 6))),
+                        portrait = GridLayout(6, 10, listOf(w("p_det_gpu", "gpu_detail", "GPU & THERMALS", 0, 0, 6, 10)))
                     )
                 )
             )

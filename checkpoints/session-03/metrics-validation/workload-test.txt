@@ -1,0 +1,6 @@
+--- BEFORE ---
+cpu: 31.7 diskW_MBs: 1.17 diskR_MBs: 8.43
+--- DURING/IMMEDIATELY AFTER ---
+cpu: 30.9 diskW_MBs: 0.02 diskR_MBs: 0.33
+--- COOLDOWN ---
+cpu: 22.1 diskW_MBs: 0.04 diskR_MBs: 1.36

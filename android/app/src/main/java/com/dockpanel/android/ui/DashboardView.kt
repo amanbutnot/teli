@@ -53,6 +53,7 @@ class DashboardView(
     private val anim = AnimationScheduler(this)
     private val widgetRegistry = WidgetRegistry().also {
         com.dockpanel.android.widgets.registerCoreWidgets(it)
+        com.dockpanel.android.widgets.registerDetailWidgets(it)
     }
     private val renderCtx = WidgetRenderContext(density, primitives, typography, perf, this)
 
@@ -137,11 +138,15 @@ class DashboardView(
         anim.targetFps = config.perf.targetAnimFps
 
         val targetIdx = config.pages.indexOfFirst { it.id == config.activePageId }.coerceAtLeast(0)
+        val pageChanged = targetIdx != activePageIndex || prevPageId != config.activePageId
         if (targetIdx != activePageIndex) {
             activePageIndex = targetIdx
         }
         rebuildWidgetsForCurrentPage(force = true)
         perf.lastConfigApplyMs = (SystemClock.elapsedRealtimeNanos() - t0) / 1_000_000L
+        if (pageChanged) {
+            hostCallbacks.onPageChanged(config.pages[activePageIndex].id)
+        }
 
         if (prevTheme != newConfig.activeThemeId || prevPageId != newConfig.activePageId) {
             anim.startTween(
@@ -308,7 +313,7 @@ class DashboardView(
 
         val toast = statusToast
         if (toast != null) {
-            drawToast(canvas, toast, statusToastColor, baseTheme, bounds.navBar.top)
+            drawToast(canvas, toast, statusToastColor, baseTheme, bounds.statusBar.centerY())
         }
 
         if (config.perf.showDebugOverlay) {
@@ -332,7 +337,7 @@ class DashboardView(
         primitives.fillPaint.color = dotColor
         canvas.drawCircle(pad + renderCtx.dp(3.5f), cy, renderCtx.dp(3.5f), primitives.fillPaint)
 
-        val titleText = if (page.primary) page.title.uppercase(Locale.US) else "DIAGNOSTICS"
+        val titleText = page.title.uppercase(Locale.US)
         typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, theme.textPrimary)
         canvas.drawText(titleText, pad + renderCtx.dp(13f), typography.baselineY(cy, primitives.textPaint), primitives.textPaint)
 
@@ -405,15 +410,16 @@ class DashboardView(
         }
     }
 
-    private fun drawToast(canvas: Canvas, msg: String, color: Int, theme: ThemeTokens, bottomY: Float) {
-        typography.configure(primitives.textPaint, theme.monoFamily, true, 9.5f, 0xFF0A0D12.toInt(), Paint.Align.CENTER)
-        val tw = primitives.textPaint.measureText(msg) + renderCtx.dp(22f)
-        val th = renderCtx.dp(22f)
-        val top = bottomY - th - renderCtx.dp(8f)
-        toastRect.set(width / 2f - tw / 2f, top, width / 2f + tw / 2f, top + th)
+    // Renders temporary notifications neatly centered inside the status bar so they NEVER obscure widgets or knobs.
+    private fun drawToast(canvas: Canvas, msg: String, color: Int, theme: ThemeTokens, centerY: Float) {
+        typography.configure(primitives.textPaint, theme.monoFamily, true, 8.6f, 0xFF0A0D12.toInt(), Paint.Align.CENTER)
+        val clipped = typography.fit(msg, primitives.textPaint, width * 0.42f)
+        val tw = primitives.textPaint.measureText(clipped) + renderCtx.dp(16f)
+        val th = renderCtx.dp(17f)
+        toastRect.set(width / 2f - tw / 2f, centerY - th / 2f, width / 2f + tw / 2f, centerY + th / 2f)
         primitives.fillPaint.color = color
         canvas.drawRoundRect(toastRect, th / 2f, th / 2f, primitives.fillPaint)
-        canvas.drawText(msg, toastRect.centerX(), typography.baselineY(toastRect.centerY(), primitives.textPaint), primitives.textPaint)
+        canvas.drawText(clipped, toastRect.centerX(), typography.baselineY(toastRect.centerY(), primitives.textPaint), primitives.textPaint)
     }
 
     private fun drawPerfOverlay(canvas: Canvas, theme: ThemeTokens, topY: Float) {

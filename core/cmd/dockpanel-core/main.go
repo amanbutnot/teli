@@ -95,6 +95,7 @@ func main() {
 
 	sig := <-sigCh
 	log.Printf("DockPanel Core shutting down on %v", sig)
+	h.StopMetrics()
 	close(stopCh)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

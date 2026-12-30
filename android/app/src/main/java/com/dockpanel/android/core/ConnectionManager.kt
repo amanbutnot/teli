@@ -53,7 +53,8 @@ data class DashboardState(
     val messagesSent: Long = 0,
     val messagesRecv: Long = 0,
     val recentLogs: List<String> = emptyList(),
-    val orientation: String = "landscape"
+    val orientation: String = "landscape",
+    val metrics: MetricsSnapshot? = null
 )
 
 class ConnectionManager(
@@ -99,6 +100,8 @@ class ConnectionManager(
     private var orientationLabel = "landscape"
     private var screenOn = true
     private var renderFps = 0.0
+    private var latestMetrics: MetricsSnapshot? = null
+    private var currentSubTopics: List<String> = listOf("cpu", "memory", "gpu", "thermal", "network")
 
     // Pre-allocated ring buffer for RTT latency sparkline.
     private val rttRing = FloatArray(32)
@@ -193,6 +196,32 @@ class ConnectionManager(
         addLog("Manual reconnect requested")
         activeClient?.close()
         emitState()
+    }
+
+    fun subscribeForPage(pageId: String) {
+        val topics = when (pageId) {
+            "system" -> listOf("cpu", "memory", "gpu", "thermal", "network")
+            "cpu_detail" -> listOf("cpu_detail")
+            "mem_detail" -> listOf("mem_detail")
+            "net_detail" -> listOf("net_detail")
+            "storage_detail" -> listOf("storage_detail")
+            "gpu_detail" -> listOf("gpu_detail")
+            else -> listOf("none")
+        }
+        synchronized(lock) { currentSubTopics = topics }
+        if (linkState == LinkState.CONNECTED) {
+            sendSubscribe(topics)
+        }
+    }
+
+    private fun sendSubscribe(topics: List<String>) {
+        val arr = org.json.JSONArray()
+        for (t in topics) arr.put(t)
+        val payload = JSONObject().apply {
+            put("topics", arr)
+            put("maxPoints", 40)
+        }
+        enqueue(Protocol.encode(Protocol.TYPE_METRICS_SUBSCRIBE, nextId("sub"), "", payload))
     }
 
     private fun endpoint(): String = "ws://${prefs.host}:${prefs.port}/ws"
@@ -306,6 +335,7 @@ class ConnectionManager(
                             )
                         }
                         addLog("Connected to ${hostSnapshot.hostName}")
+                        sendSubscribe(synchronized(lock) { currentSubTopics })
                         // Slightly delay initial ping so startup draw/EGL warm-up doesn't skew RTT.
                         mainHandler.postDelayed({
                             if (linkState == LinkState.CONNECTED) {
@@ -402,6 +432,15 @@ class ConnectionManager(
                     if (tid.isNotEmpty()) {
                         mainHandler.post { onThemeUpdate(tid) }
                     }
+                }
+
+                Protocol.TYPE_METRICS_FRAME -> {
+                    val merged = MetricsSnapshot.merge(
+                        synchronized(lock) { latestMetrics },
+                        payload,
+                        android.os.SystemClock.elapsedRealtime()
+                    )
+                    synchronized(lock) { latestMetrics = merged }
                 }
 
                 else -> {
@@ -503,7 +542,8 @@ class ConnectionManager(
                 messagesSent = sentCount.get(),
                 messagesRecv = recvCount.get(),
                 recentLogs = logRing.toList(),
-                orientation = orientationLabel
+                orientation = orientationLabel,
+                metrics = latestMetrics
             )
         }
         mainHandler.post { onStateChanged(snapshot) }

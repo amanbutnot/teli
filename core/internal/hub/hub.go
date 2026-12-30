@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	CoreVersion         = "0.2.0"
+	CoreVersion         = "0.3.0"
 	HeartbeatInterval   = 2 * time.Second
 	HeartbeatTimeout    = 7 * time.Second
 	PriorityQueueSize   = 64
@@ -90,6 +90,8 @@ type clientConn struct {
 	dedupSet     map[string]struct{}
 	droppedTel   atomic.Int64
 	dedupedAct   atomic.Int64
+	subTopics    []string
+	subMaxPts    int
 }
 
 func newClientConn(conn *ws.Conn, sessionID string) *clientConn {
@@ -183,6 +185,7 @@ type Hub struct {
 	dashCfg       dashboard.Config
 	dashCfgPath   string
 	lastConfigAck *protocol.ConfigAckPayload
+	metricsEng    *metrics.Engine
 	seq           atomic.Int64
 	reqSeq        atomic.Int64
 	onShutdownReq func()
@@ -194,15 +197,54 @@ func New(wsPort, apiPort int, adbMgr *adb.Manager) *Hub {
 	if err != nil {
 		log.Printf("dashboard config load warning: %v", err)
 	}
-	return &Hub{
+	host := metrics.CollectStatic()
+	h := &Hub{
 		wsPort:      wsPort,
 		apiPort:     apiPort,
 		startedAt:   time.Now(),
-		host:        metrics.CollectStatic(),
+		host:        host,
 		adbMgr:      adbMgr,
 		dashCfg:     cfg,
 		dashCfgPath: cfgPath,
 		events:      make([]EventEntry, 0, MaxEventLogEntries),
+	}
+	h.metricsEng = metrics.NewEngine(metrics.StaticHostRef{
+		PerfCores:    host.PerfCores,
+		EffCores:     host.EffCores,
+		BootTimeUnix: host.BootTimeUnix,
+	}, func(_ metrics.Snapshot) {
+		h.pushMetricsToActive()
+	})
+	h.metricsEng.Start()
+	return h
+}
+
+func (h *Hub) StopMetrics() {
+	if h.metricsEng != nil {
+		h.metricsEng.Stop()
+	}
+}
+
+func (h *Hub) pushMetricsToActive() {
+	h.mu.RLock()
+	c := h.active
+	h.mu.RUnlock()
+	if c == nil || h.metricsEng == nil {
+		return
+	}
+	c.mu.Lock()
+	topics := append([]string(nil), c.subTopics...)
+	maxPts := c.subMaxPts
+	c.mu.Unlock()
+	if len(topics) == 1 && topics[0] == "none" {
+		return
+	}
+	if maxPts <= 0 {
+		maxPts = 36
+	}
+	snap := h.metricsEng.Snapshot(topics, maxPts)
+	if raw, err := protocol.Encode(protocol.TypeMetricsFrame, h.nextReqID("met"), "", snap); err == nil {
+		c.enqueueTelemetry(raw)
 	}
 }
 
@@ -362,6 +404,7 @@ func (h *Hub) ServeWS(w http.ResponseWriter, r *http.Request) {
 	go h.heartbeatLoop(client)
 	h.sendHostStatus(client, "Connected to "+h.host.HostName)
 	h.sendCurrentConfig(client)
+	h.pushMetricsToActive()
 	h.readLoop(client)
 
 	// Cleanup
@@ -528,6 +571,18 @@ func (h *Hub) handleEnvelope(c *clientConn, env protocol.Envelope) {
 		h.lastConfigAck = &cp
 		h.mu.Unlock()
 		h.logEvent("in", "config_ack", fmt.Sprintf("rev=%d ok=%v rolledBack=%v apply=%dms %s", ack.Revision, ack.OK, ack.RollBack, ack.ApplyMs, ack.Error))
+
+	case protocol.TypeMetricsSubscribe:
+		sub, err := protocol.DecodePayload[protocol.MetricsSubscribePayload](env)
+		if err != nil {
+			return
+		}
+		c.mu.Lock()
+		c.subTopics = sub.Topics
+		c.subMaxPts = sub.MaxPoints
+		c.mu.Unlock()
+		h.logEvent("in", "metrics_subscribe", fmt.Sprintf("topics=%v maxPts=%d", sub.Topics, sub.MaxPoints))
+		h.pushMetricsToActive()
 
 	case protocol.TypeAck:
 		// Recorded quietly.
@@ -918,6 +973,29 @@ func (h *Hub) RegisterAPI(mux *http.ServeMux) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "dashboard": h.getDashConfig()})
+	})
+
+	mux.HandleFunc("/api/metrics", func(w http.ResponseWriter, r *http.Request) {
+		if h.metricsEng == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "metrics engine disabled"})
+			return
+		}
+		writeJSON(w, http.StatusOK, h.metricsEng.Snapshot(nil, 48))
+	})
+
+	mux.HandleFunc("/api/metrics/settings", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "POST required"})
+			return
+		}
+		var s metrics.CollectorSettings
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&s); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+			return
+		}
+		h.metricsEng.UpdateSettings(s)
+		h.pushMetricsToActive()
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "settings": h.metricsEng.GetSettings()})
 	})
 
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {

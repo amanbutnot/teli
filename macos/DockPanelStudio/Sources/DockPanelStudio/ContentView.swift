@@ -2,6 +2,7 @@ import SwiftUI
 
 enum SidebarSection: String, CaseIterable, Identifiable {
     case overview = "Connection"
+    case monitoring = "System Monitoring"
     case config = "Dashboard Config"
     case device = "Device Diagnostics"
     case logs = "Protocol Log"
@@ -11,6 +12,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .overview: return "cable.connector"
+        case .monitoring: return "cpu"
         case .config: return "slider.horizontal.3"
         case .device: return "iphone.gen1"
         case .logs: return "list.bullet.rectangle"
@@ -50,6 +52,8 @@ struct ContentView: View {
                 switch selection {
                 case .overview:
                     overviewView
+                case .monitoring:
+                    monitoringView
                 case .config:
                     configView
                 case .device:
@@ -239,6 +243,100 @@ struct ContentView: View {
             }
             .padding(8)
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var monitoringView: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("System Monitoring & Capabilities")
+                    .font(.title2.bold())
+                Text("Unprivileged native Mach, IOKit, sysctl, libproc, getifaddrs, and IOHID collectors running inside DockPanel Core.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+
+                if let m = client.metrics {
+                    HStack(alignment: .top, spacing: 14) {
+                        GroupBox("Live Summary") {
+                            VStack(alignment: .leading, spacing: 5) {
+                                LabeledContent("CPU", value: m.cpu.available ? String(format: "%.1f%% (%dP+%dE)", m.cpu.totalPct, m.cpu.perfCores, m.cpu.effCores) : "Initializing")
+                                LabeledContent("Memory", value: String(format: "%.1f / %.1f GB (%@)", Double(m.memory.usedBytes)/1e9, Double(m.memory.totalBytes)/1e9, m.memory.pressureLabel))
+                                LabeledContent("GPU", value: m.gpu.available ? "\(m.gpu.utilPct)% (R:\(m.gpu.rendererPct)% T:\(m.gpu.tilerPct)%)" : "Unavailable/Disabled")
+                                LabeledContent("Thermal", value: m.thermal.sensorsAvailable ? String(format: "%@ %.1f°C (%@)", m.thermal.selectedSensor, m.thermal.selectedCelsius, m.thermal.pressureLabel) : m.thermal.pressureLabel)
+                                LabeledContent("Network (\(m.network.interface))", value: String(format: "↓%.0f KB/s  ↑%.0f KB/s", m.network.downBps/1024, m.network.upBps/1024))
+                                LabeledContent("SSD (APFS)", value: String(format: "%.0f / %.0f GB (%.0f%%)", Double(m.storage.usedBytes)/1073741824, Double(m.storage.totalBytes)/1073741824, m.storage.usedPct))
+                            }
+                            .padding(8)
+                        }
+
+                        GroupBox("Collector Controls") {
+                            VStack(alignment: .leading, spacing: 8) {
+                                HStack {
+                                    Text("Profile:")
+                                    ForEach(["eco", "balanced", "high"], id: \.self) { prof in
+                                        selectableButton(prof.capitalized, active: m.settings.profile == prof) {
+                                            var s = m.settings; s.profile = prof
+                                            Task { await client.updateMetricsSettings(s) }
+                                        }
+                                    }
+                                }
+                                HStack {
+                                    Button(m.settings.gpuEnabled ? "GPU Collector: ON" : "GPU Collector: OFF") {
+                                        var s = m.settings; s.gpuEnabled.toggle()
+                                        Task { await client.updateMetricsSettings(s) }
+                                    }
+                                    Button(m.settings.tempSensorsEnabled ? "IOHID Temp Sensors: ON" : "IOHID Temp Sensors: OFF") {
+                                        var s = m.settings; s.tempSensorsEnabled.toggle()
+                                        Task { await client.updateMetricsSettings(s) }
+                                    }
+                                }
+                            }
+                            .padding(8)
+                        }
+                    }
+
+                    GroupBox("Capability Registry (\(m.capabilities.count) Metrics)") {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(m.capabilities) { cap in
+                                HStack(alignment: .top, spacing: 8) {
+                                    Text(cap.availability.uppercased())
+                                        .font(.caption2.monospaced().bold())
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(capColor(cap.availability).opacity(0.18), in: RoundedRectangle(cornerRadius: 4))
+                                        .foregroundStyle(capColor(cap.availability))
+                                        .frame(width: 118, alignment: .leading)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text("\(cap.name)  [\(cap.id)]")
+                                            .font(.caption.bold())
+                                        Text("\(cap.source) • \(cap.reliability) • perm: \(cap.permission)")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    if cap.intervalMs > 0 {
+                                        Text("\(cap.intervalMs)ms")
+                                            .font(.caption2.monospaced())
+                                            .foregroundStyle(.secondary)
+                                    }
+                                }
+                                Divider()
+                            }
+                        }
+                        .padding(8)
+                    }
+                } else {
+                    ContentUnavailableView("Waiting for Metrics", systemImage: "cpu", description: Text("Ensure DockPanel Core v0.3.0 is running."))
+                }
+            }
+        }
+    }
+
+    private func capColor(_ avail: String) -> Color {
+        switch avail {
+        case "available": return .green
+        case "permission_required", "disabled": return .orange
+        default: return .red
         }
     }
 

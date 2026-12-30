@@ -1,0 +1,16 @@
+{
+  "session": "03",
+  "date": "2026-12-30",
+  "parentCommit": "3b7685d",
+  "apkSizeBytes": 1100509,
+  "coldStartMs": 496,
+  "androidTotalPssKb": 52236,
+  "androidJavaHeapKb": 4900,
+  "androidGlMtrackKb": 19972,
+  "coreVersion": "0.3.0",
+  "coreRssKb": 19328,
+  "coreCpuPct": 0.6,
+  "signatureV1": true,
+  "signatureV2": true,
+  "endurance30MinCompleted": false
+}

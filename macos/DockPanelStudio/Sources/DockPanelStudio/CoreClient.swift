@@ -4,6 +4,7 @@ import NativeBridge
 @MainActor
 final class CoreClient: ObservableObject {
     @Published var snapshot: CoreSnapshot?
+    @Published var metrics: MetricsFullSnapshot?
     @Published var coreReachable: Bool = false
     @Published var lastError: String?
     @Published var statusBanner: String?
@@ -42,6 +43,10 @@ final class CoreClient: ObservableObject {
             snapshot = decoded
             coreReachable = true
             lastError = nil
+            if let mData = try? await URLSession.shared.data(from: apiBaseURL.appendingPathComponent("api/metrics")).0,
+               let mDecoded = try? JSONDecoder().decode(MetricsFullSnapshot.self, from: mData) {
+                metrics = mDecoded
+            }
         } catch {
             coreReachable = false
             snapshot = nil
@@ -116,6 +121,11 @@ final class CoreClient: ObservableObject {
 
     func sendInvalidConfigTest() async {
         await postAction(path: "api/config/send-invalid", body: nil, successMessage: "Sent invalid config to test rollback")
+    }
+
+    func updateMetricsSettings(_ settings: CollectorSettingsModel) async {
+        let data = try? JSONEncoder().encode(settings)
+        await postAction(path: "api/metrics/settings", body: data, successMessage: "Updated collector settings")
     }
 
     func shutdownCore() async {

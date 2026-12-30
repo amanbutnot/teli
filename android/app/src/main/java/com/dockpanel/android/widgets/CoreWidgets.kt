@@ -116,22 +116,67 @@ class MetricGaugeWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         p.drawSurface(canvas, bounds, theme)
 
         val pad = ctx.dp(theme.widgetPaddingDp)
-        val preview = state.config.previewSampleData
+        val metric = widgetConfig.settings.optString("metric", "")
         val toneColor = theme.resolveTone(widgetConfig.settings.optString("tone", "accent"))
         val unit = widgetConfig.settings.optString("unit", "%")
-        val sampleVal = widgetConfig.settings.optInt("sampleValue", 0)
-        val fraction = if (preview) (sampleVal / 100f).coerceIn(0f, 1f) else 0f
+        val snap = state.dashboard.metrics
+        val stale = snap == null || snap.isStale(android.os.SystemClock.elapsedRealtime())
+
+        var valueNum = -1.0
+        var displayText = "—"
+        var subText = "N/A"
+        var badgeText = "WAIT"
+        var badgeColor = theme.textMuted
+
+        if (snap != null) {
+            when (metric) {
+                "cpu" -> if (snap.cpu.available) {
+                    valueNum = snap.cpu.totalPct
+                    displayText = String.format(Locale.US, "%.0f", valueNum)
+                    subText = "%"
+                    badgeText = if (stale) "STALE" else "LIVE"
+                    badgeColor = if (stale) theme.warning else theme.success
+                }
+                "memory" -> if (snap.memory.available) {
+                    valueNum = snap.memory.usedPct
+                    displayText = String.format(Locale.US, "%.0f", valueNum)
+                    subText = "%"
+                    badgeText = if (stale) "STALE" else snap.memory.pressureLabel
+                    badgeColor = if (stale || snap.memory.pressureLevel > 1) theme.warning else theme.success
+                }
+                "gpu" -> if (snap.gpu.available && snap.gpu.utilPct >= 0) {
+                    valueNum = snap.gpu.utilPct.toDouble()
+                    displayText = "${snap.gpu.utilPct}"
+                    subText = "%"
+                    badgeText = if (stale) "STALE" else "IO"
+                    badgeColor = if (stale) theme.warning else theme.success
+                } else {
+                    badgeText = "N/A"
+                }
+                "thermal" -> if (snap.thermal.sensorsAvailable) {
+                    valueNum = snap.thermal.selectedCelsius
+                    displayText = String.format(Locale.US, "%.0f", valueNum)
+                    subText = "°C"
+                    badgeText = if (stale) "STALE" else snap.thermal.pressureLabel.take(4)
+                    badgeColor = if (stale || snap.thermal.pressureLevel > 0) theme.warning else theme.success
+                } else if (snap.thermal.pressureAvailable) {
+                    valueNum = -1.0
+                    displayText = snap.thermal.pressureLabel.take(4)
+                    subText = "PRES"
+                    badgeText = "OK"
+                    badgeColor = theme.success
+                }
+            }
+        }
+
+        val live = valueNum >= 0.0
+        val fraction = if (live) (valueNum / 100.0).toFloat().coerceIn(0f, 1f) else 0f
 
         t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
         canvas.drawText(widgetConfig.title, bounds.left + pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
-        if (preview) {
-            t.configure(p.textPaint, theme.monoFamily, true, 8f, theme.warning, Paint.Align.RIGHT)
-            canvas.drawText("PREVIEW", bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
-        } else {
-            t.configure(p.textPaint, theme.monoFamily, false, 8f, theme.textMuted, Paint.Align.RIGHT)
-            canvas.drawText("S3", bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
-        }
+        t.configure(p.textPaint, theme.monoFamily, true, 7.8f, badgeColor, Paint.Align.RIGHT)
+        canvas.drawText(badgeText, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
         val cx = bounds.centerX()
         val availH = bounds.height() - pad * 2f - ctx.dp(24f)
@@ -140,55 +185,100 @@ class MetricGaugeWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
         val cy = bounds.top + pad + ctx.dp(18f) + availH / 2f + ctx.dp(3f)
 
         val rounded = theme.style != "monochrome"
+        val arcColor = if (stale) theme.warning else toneColor
         p.drawArcGauge(
             canvas, cx, cy, radius,
             fraction,
-            if (preview) toneColor else p.withAlpha(theme.textMuted, 100),
+            if (live) arcColor else p.withAlpha(theme.textMuted, 100),
             p.withAlpha(theme.textMuted, 45),
             strokeDp = if (rounded) 6.5f else 3.2f,
             rounded = rounded
         )
 
-        val valStr = if (preview) "$sampleVal" else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, if (bounds.width() > ctx.dp(135f)) 24f else 19f, if (preview) theme.textPrimary else theme.textMuted, Paint.Align.CENTER)
-        canvas.drawText(valStr, cx, t.baselineY(cy - ctx.dp(2f), p.textPaint), p.textPaint)
+        t.configure(p.textPaint, theme.fontFamily, true, if (bounds.width() > ctx.dp(135f)) 24f else 19f, if (live) theme.textPrimary else theme.textMuted, Paint.Align.CENTER)
+        canvas.drawText(displayText, cx, t.baselineY(cy - ctx.dp(2f), p.textPaint), p.textPaint)
 
-        val sub = if (preview) unit else "N/A"
-        t.configure(p.textPaint, theme.monoFamily, false, 9.5f, if (preview) theme.textSecondary else theme.textMuted, Paint.Align.CENTER)
-        canvas.drawText(sub, cx, cy + radius * 0.56f, p.textPaint)
+        t.configure(p.textPaint, theme.monoFamily, false, 9.5f, if (live) theme.textSecondary else theme.textMuted, Paint.Align.CENTER)
+        canvas.drawText(subText, cx, cy + radius * 0.56f, p.textPaint)
+    }
+
+    override fun onTouch(event: MotionEvent, ctx: WidgetRenderContext, state: WidgetState): Boolean {
+        val target = when (widgetConfig.settings.optString("metric", "")) {
+            "cpu" -> "cpu_detail"
+            "memory" -> "mem_detail"
+            "gpu", "thermal" -> "gpu_detail"
+            else -> return false
+        }
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) return true
+        if (event.actionMasked == MotionEvent.ACTION_UP && bounds.contains(event.x, event.y)) {
+            ctx.callbacks.onHaptic(false)
+            ctx.callbacks.onNavigate(target)
+            return true
+        }
+        return false
     }
 }
 
 class MetricSparklineWidget(cfg: WidgetConfig) : BaseWidget(cfg) {
-    private val previewCurve = floatArrayOf(1.2f, 2.8f, 1.9f, 4.1f, 3.6f, 6.2f, 5.1f, 3.8f, 7.4f, 4.9f, 5.8f, 4.2f)
-
     override fun onDraw(canvas: Canvas, ctx: WidgetRenderContext, theme: ThemeTokens, state: WidgetState) {
         val p = ctx.primitives
         val t = ctx.typography
         p.drawSurface(canvas, bounds, theme)
 
         val pad = ctx.dp(theme.widgetPaddingDp)
-        val preview = state.config.previewSampleData
+        val snap = state.dashboard.metrics
+        val net = snap?.network
+        val stale = snap == null || snap.isStale(android.os.SystemClock.elapsedRealtime())
+
         t.configure(p.textPaint, theme.monoFamily, true, 9.5f, theme.textMuted)
         canvas.drawText(widgetConfig.title, bounds.left + pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
-        t.configure(p.textPaint, theme.monoFamily, true, 8f, if (preview) theme.warning else theme.textMuted, Paint.Align.RIGHT)
-        canvas.drawText(if (preview) "PREVIEW" else "S3", bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
+        val badge = when {
+            net == null || !net.available -> "WAIT"
+            stale -> "STALE"
+            else -> net.iface
+        }
+        t.configure(p.textPaint, theme.monoFamily, true, 8f, if (stale) theme.warning else theme.success, Paint.Align.RIGHT)
+        canvas.drawText(badge, bounds.right - pad, bounds.top + pad + ctx.dp(6f), p.textPaint)
 
-        val valueText = if (preview) "4.2" else "—"
-        t.configure(p.textPaint, theme.fontFamily, true, 22f, if (preview) theme.textPrimary else theme.textMuted)
+        val valueText = if (net != null && net.available) {
+            when {
+                net.downBps >= 1024 * 1024 -> String.format(Locale.US, "%.1f", net.downBps / (1024 * 1024))
+                net.downBps >= 1024 -> String.format(Locale.US, "%.0f", net.downBps / 1024)
+                else -> String.format(Locale.US, "%.0f", net.downBps)
+            }
+        } else "—"
+        val unitText = if (net != null && net.available) {
+            when {
+                net.downBps >= 1024 * 1024 -> "MB/s ↓"
+                net.downBps >= 1024 -> "KB/s ↓"
+                else -> "B/s ↓"
+            }
+        } else "waiting"
+
+        t.configure(p.textPaint, theme.fontFamily, true, 21f, if (net?.available == true) theme.textPrimary else theme.textMuted)
         canvas.drawText(valueText, bounds.left + pad, bounds.top + pad + ctx.dp(32f), p.textPaint)
 
         val uX = bounds.left + pad + p.textPaint.measureText(valueText) + ctx.dp(4f)
-        t.configure(p.textPaint, theme.monoFamily, false, 10f, theme.textMuted)
-        canvas.drawText(if (preview) "MB/s" else "unavailable", uX, bounds.top + pad + ctx.dp(31f), p.textPaint)
+        t.configure(p.textPaint, theme.monoFamily, false, 9.5f, theme.textMuted)
+        canvas.drawText(unitText, uX, bounds.top + pad + ctx.dp(31f), p.textPaint)
 
         p.tmpRect.set(bounds.left + pad, bounds.top + pad + ctx.dp(42f), bounds.right - pad, bounds.bottom - pad)
-        if (preview) {
-            p.drawChart(canvas, p.tmpRect, previewCurve, previewCurve.size, theme.accent, theme.graphStyle)
+        if (snap != null && net != null && net.available) {
+            p.drawDualChart(canvas, p.tmpRect, snap.history.netDown, snap.history.netUp, theme.accent, theme.success, theme.graphStyle)
         } else {
-            p.drawChart(canvas, p.tmpRect, previewCurve, 0, theme.textMuted, theme.graphStyle)
+            p.drawChart(canvas, p.tmpRect, FloatArray(0), 0, theme.textMuted, theme.graphStyle)
         }
+    }
+
+    override fun onTouch(event: MotionEvent, ctx: WidgetRenderContext, state: WidgetState): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) return true
+        if (event.actionMasked == MotionEvent.ACTION_UP && bounds.contains(event.x, event.y)) {
+            ctx.callbacks.onHaptic(false)
+            ctx.callbacks.onNavigate("net_detail")
+            return true
+        }
+        return false
     }
 }
 

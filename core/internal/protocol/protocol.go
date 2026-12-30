@@ -22,10 +22,12 @@ const (
 	TypeActionResult = "action_result"
 	TypeAck          = "ack"
 	TypeError        = "error"
-	TypeConfigSync   = "config_sync"
-	TypeConfigAck    = "config_ack"
-	TypeThemeUpdate  = "theme_update"
-	TypeNavigate     = "navigate"
+	TypeConfigSync       = "config_sync"
+	TypeConfigAck        = "config_ack"
+	TypeThemeUpdate      = "theme_update"
+	TypeNavigate         = "navigate"
+	TypeMetricsSubscribe = "metrics_subscribe"
+	TypeMetricsFrame     = "metrics_frame"
 )
 
 // Envelope is the flat v1 message envelope.
@@ -152,6 +154,11 @@ type ThemeUpdatePayload struct {
 
 type NavigatePayload struct {
 	PageID string `json:"pageId"`
+}
+
+type MetricsSubscribePayload struct {
+	Topics    []string `json:"topics"`
+	MaxPoints int      `json:"maxPoints"`
 }
 
 // Encode constructs and marshals a protocol v1 envelope.

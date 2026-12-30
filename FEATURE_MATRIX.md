@@ -23,7 +23,16 @@ Status values: `Not started` | `In progress` | `Implemented` | `Tested on emulat
 | Android | Live config sync, validation, atomic save & rollback | Tested on actual device | 2 | Invalid `schemaVersion: 99` rejected (`rolledBack: true`) |
 | Android | Animation scheduler (30 FPS cap, reduced motion) | Tested on actual device | 2 | Clip+translate, 0 slow frames, idle-free |
 | Studio | Live Dashboard Config controls (Session 2) | Implemented | 2 | Theme, page, orientation, toggles, rollback test, `config_ack` |
-| Metrics | Real CPU, per-core, RAM, storage, net, GPU, thermals | Not started | 3 | Session 1 sends static host info only |
+| Metrics | Real CPU + 10-core (4P+6E) + load + history | Tested on actual device | 3 | Mach `host_processor_info` |
+| Metrics | Unified memory, composition, swap & pressure | Tested on actual device | 3 | Matches `vm_stat` / `sysctl` |
+| Metrics | Storage APFS capacity & R/W throughput | Tested on actual device | 3 | Matches `df -k` & `top` |
+| Metrics | Network throughput (`en1`, dual-line chart) | Tested on actual device | 3 | `getifaddrs AF_LINK` |
+| Metrics | GPU utilization & memory (unprivileged) | Tested on actual device | 3 | `IOAccelerator` (`experimental_ioregistry`, toggleable) |
+| Metrics | Thermal pressure + 40 PMU temp sensors | Tested on actual device | 3 | `NSProcessInfo` + `IOHID` (`experimental_iohid`, toggleable) |
+| Metrics | Top CPU & RAM processes (`mach_timebase_info`) | Tested on actual device | 3 | `libproc`, zero argv/env leakage |
+| Metrics | CPU/GPU freq, GPU power, Fan RPM | Unsupported / Permission req | 3 | Honestly labeled (`root` / unsupported SMC) |
+| Metrics | Subscription telemetry (`metrics_subscribe`/`frame`) | Tested on actual device | 3 | Per-page topics, stale/offline state |
+| Studio | System Monitoring & Capability Registry view | Implemented | 3 | Profile selector + optional collector toggles |
 | Control | Action registry, knobs, sliders, macros | Not started | 4 | Session 1 has `ping_mac`/`echo` test stub |
 | Touchpad | Multi-touch low-latency touchpad | Not started | 4 | Planned |
 | Studio | Native SwiftUI macOS 26 app shell & MenuBarExtra | Implemented | 1 | ARM64 `.app` built, launched, polling Core live |

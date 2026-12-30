@@ -20,6 +20,8 @@ object Protocol {
     const val TYPE_CONFIG_ACK = "config_ack"
     const val TYPE_THEME_UPDATE = "theme_update"
     const val TYPE_NAVIGATE = "navigate"
+    const val TYPE_METRICS_SUBSCRIBE = "metrics_subscribe"
+    const val TYPE_METRICS_FRAME = "metrics_frame"
 
     fun encode(type: String, id: String, replyTo: String = "", payload: JSONObject? = null): String {
         val env = JSONObject()
