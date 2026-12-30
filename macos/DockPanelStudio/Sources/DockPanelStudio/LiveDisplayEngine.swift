@@ -1,4 +1,5 @@
 import Foundation
+import AppKit
 import CoreGraphics
 import CoreMedia
 import VideoToolbox
@@ -55,8 +56,28 @@ final class LiveDisplayEngine: NSObject, ObservableObject {
     }
 
     func requestScreenRecording() {
+        // Officially registers DockPanel-Studio.app inside macOS Screen & System Audio Recording list
         _ = CGRequestScreenCaptureAccess()
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+            NSWorkspace.shared.open(u)
+        }
+        statusText = "Toggle 'DockPanel Studio' ON in Screen & System Audio Recording, then wait 1s or click Refresh"
         refreshPermissions()
+    }
+
+    func requestAccessibility() {
+        // Officially prompts macOS & registers DockPanel-Studio.app inside Privacy & Security -> Accessibility
+        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(opts)
+        if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(u)
+        }
+        statusText = "Toggle 'DockPanel Studio' ON in Accessibility, then wait 1s or click Refresh"
+        refreshPermissions()
+    }
+
+    func revealAppInFinder() {
+        NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
     }
 
     func createVirtualDisplay(width: Int = 1280, height: Int = 720, refreshHz: Double = 60.0) {

@@ -47,12 +47,9 @@ struct DisplayManagerView: View {
                             Text("Screen & System Audio Recording: \(engine.screenRecOk ? "GRANTED" : "Not granted")")
                             Spacer()
                             if !engine.screenRecOk {
-                                Button("Request") { engine.requestScreenRecording() }
-                                Button("Open Settings") {
-                                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                                        NSWorkspace.shared.open(u)
-                                    }
-                                }
+                                Button("Request & Open") { engine.requestScreenRecording() }
+                                    .buttonStyle(.borderedProminent)
+                                Button("Reveal App") { engine.revealAppInFinder() }
                             }
                         }
                         HStack {
@@ -61,11 +58,9 @@ struct DisplayManagerView: View {
                             Text("Accessibility (Touch & Shortcuts): \(engine.axOk ? "GRANTED" : "Not granted")")
                             Spacer()
                             if !engine.axOk {
-                                Button("Open Settings") {
-                                    if let u = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                                        NSWorkspace.shared.open(u)
-                                    }
-                                }
+                                Button("Request & Open") { engine.requestAccessibility() }
+                                    .buttonStyle(.borderedProminent)
+                                Button("Reveal App") { engine.revealAppInFinder() }
                             }
                         }
                     }.padding(6)
@@ -127,7 +122,18 @@ struct DisplayManagerView: View {
                 }
             }.padding(18)
         }
-        .task { await engine.refreshSources(); await refreshStats() }
+        .task {
+            await engine.refreshSources()
+            await refreshStats()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let wasScreen = engine.screenRecOk
+                engine.refreshPermissions()
+                if !wasScreen && engine.screenRecOk {
+                    await engine.refreshSources()
+                }
+            }
+        }
     }
 
     private func refreshStats() async {
