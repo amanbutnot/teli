@@ -53,6 +53,15 @@ cat > "$APP/Contents/Info.plist" <<'EOF'
 </plist>
 EOF
 
-codesign --force --deep --sign - --identifier com.dockpanel.studio "$APP"
+SIGN_ID="${DOCKPANEL_SIGN_ID:-}"
+if [ -z "$SIGN_ID" ]; then
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Apple Development:/ {print $2; exit}')"
+fi
+if [ -n "$SIGN_ID" ]; then
+  echo "Signing with stable identity: $SIGN_ID"
+  codesign --force --deep --sign "$SIGN_ID" --identifier com.dockpanel.studio "$APP"
+else
+  codesign --force --deep --sign - --identifier com.dockpanel.studio "$APP"
+fi
 ls -lh "$APP/Contents/MacOS/DockPanelStudio" "$APP/Contents/Resources/dockpanel-core"
 echo "Built: $APP"
